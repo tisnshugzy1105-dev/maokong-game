@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>毛孔清清</title>
+<meta name="claude:search" content="一款原创的解压小游戏：在卡通鼻头上按住毛孔，用金属挤痘环把黑头和油脂粒慢慢挤出来，注意压力圈别到红色。部分关卡要先从左往右撕鼻贴。暖肤色手绘风，带合成音效和关卡星级。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one screen. Header, a canvas stage with a big cartoon nose, a status bar. Overlays for level select and results. */
+:root{
+  --bg:#F9E0CD;
+  --ink:#4A2E28;
+  --ink-soft:#8C6A60;
+  --mint:#5FB8A0;
+  --mint-dark:#3E8F7A;
+  --red:#E0604F;
+  --card:#FFF8F1;
+  --f-display:"ZCOOL KuaiLe","PingFang SC","Microsoft YaHei",sans-serif;
+  --f-ui:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  color-scheme:light;
+}
+html{box-sizing:border-box;height:100%}
+*,*::before,*::after{box-sizing:inherit}
+body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--f-ui);
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.app{height:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;
+  padding:12px max(14px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+header{display:flex;align-items:center;gap:10px}
+.brand{flex:1;min-width:0;display:flex;flex-direction:column}
+.brand small{font-size:12px;letter-spacing:.14em;color:var(--ink-soft)}
+.brand h1{margin:0;font-family:var(--f-display);font-weight:400;font-size:30px;line-height:1.1}
+.lvl{font-family:var(--f-display);font-size:18px;padding:4px 12px;border-radius:999px;background:#fff6;white-space:nowrap}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--ink);background:transparent;display:grid;place-items:center;cursor:pointer;flex:none}
+.icon-btn svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn:focus-visible,.btn:focus-visible,.lv:focus-visible{outline:3px solid var(--mint-dark);outline-offset:2px}
+.stage{position:relative;flex:1;min-height:0;margin:6px 0}
+canvas{position:absolute;inset:0;display:block;touch-action:none;cursor:pointer}
+.toast{position:absolute;left:50%;top:10px;transform:translate(-50%,-8px);opacity:0;transition:.25s;background:var(--ink);color:#fff;
+  padding:8px 16px;border-radius:999px;font-size:14px;white-space:nowrap;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+footer{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-soft)}
+footer .stat b{font-weight:700;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:2px}
+footer .hint{flex:1;text-align:center;font-size:14px;color:var(--ink)}
+.overlay{position:fixed;inset:0;background:rgba(74,46,40,.35);display:grid;place-items:center;padding:20px;z-index:5;backdrop-filter:blur(3px)}
+.card{background:var(--card);border-radius:22px;padding:22px 20px;width:min(380px,100%);text-align:center;box-shadow:0 18px 50px rgba(74,46,40,.25);max-height:100%;overflow:auto}
+.card h2{font-family:var(--f-display);font-weight:400;font-size:34px;margin:0 0 4px}
+.card p{margin:6px 0;color:var(--ink-soft);font-size:14px;line-height:1.6}
+.stars{font-size:34px;letter-spacing:6px;color:#F2B84B;margin:6px 0}
+.stars .off{color:#E6D6C8}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.stats div{background:#fff;border-radius:12px;padding:8px 4px;font-size:12px;color:var(--ink-soft)}
+.stats b{display:block;font-weight:700;font-size:22px;color:var(--ink)}
+.btns{display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.btn{height:46px;padding:0 20px;border-radius:999px;border:0;background:var(--mint);color:#fff;font-size:16px;cursor:pointer;font-family:var(--f-display)}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.lv{aspect-ratio:1;border-radius:14px;border:0;background:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--f-display);font-size:22px}
+.lv small{font-size:11px;color:#F2B84B;letter-spacing:1px;min-height:13px}
+.lv[disabled]{opacity:.4;cursor:default}
+.lv.cur{background:var(--mint);color:#fff}
+.lv.cur small{color:#fff}
+@media (max-height:600px){.brand h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><small>解压小游戏</small><h1>毛孔清清</h1></div>
+    <div class="lvl" id="lvlLabel">第 1 关</div>
+    <button class="icon-btn" id="soundBtn" aria-label="声音开关">
+      <svg id="soundIcon" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+    </button>
+    <button class="icon-btn" id="menuBtn" aria-label="选关">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>
+    </button>
+  </header>
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="toast" id="toast"></div>
+  </div>
+  <footer>
+    <div class="stat"><b id="leftN">0</b>颗待清</div>
+    <div class="hint" id="hint">按住毛孔，挤一挤</div>
+    <div class="stat"><b id="redN">0</b>次泛红</div>
+  </footer>
+</div>
+
+<div class="overlay" id="menuBox">
+  <div class="card">
+    <h2>毛孔清清</h2>
+    <p>按住小黑点，压力圈变绿就开始往外冒。<br>别压到红色，会泛红！松手缓一缓再接着挤。<br>有鼻贴的关卡，从左往右<b>慢慢</b>撕，带出来更多。</p>
+    <div class="levels" id="levels"></div>
+    <div class="btns"><button class="btn" id="goBtn">开始</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="resultBox" hidden>
+  <div class="card">
+    <h2 id="rTitle">清爽！</h2>
+    <div class="stars" id="rStars"></div>
+    <p id="rLine"></p>
+    <div class="stats">
+      <div><b id="rCount">0</b>清出</div>
+      <div><b id="rLong">0</b>最长 mm</div>
+      <div><b id="rRed">0</b>泛红</div>
+    </div>
+    <div class="btns">
+      <button class="btn ghost" id="againBtn">再来一次</button>
+      <button class="btn" id="nextBtn">下一关</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const bgc=document.createElement('canvas'),bctx=bgc.getContext('2d');
+let W=0,H=0,DPR=1,S=1,CX=0,CY=0;
+
+/* ---------- save ---------- */
+const KEY='maokong-v1';
+let save={unlocked:1,stars:{},muted:false};
+try{Object.assign(save,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
+
+/* ---------- rng ---------- */
+function rngOf(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+/* ---------- nose geometry (local units) ---------- */
+function inNose(x,y){
+  if(Math.hypot(x,y-40)<120)return true;
+  if(Math.hypot(x-115,y-85)<62||Math.hypot(x+115,y-85)<62)return true;
+  if(y>=-260&&y<=40){const t=(y+190)/230;const hw=50+50*clamp(t,0,1);if(Math.abs(x)<hw)return true}
+  return false;
+}
+function inNostril(x,y,m){
+  for(const sx of[-1,1]){const dx=(x-sx*50)/(28*m),dy=(y-138)/(14*m);if(dx*dx+dy*dy<1)return true}
+  return false;
+}
+function nosePath(c){
+  c.beginPath();
+  c.moveTo(120,40);c.arc(0,40,120,0,Math.PI*2);
+  c.moveTo(177,85);c.arc(115,85,62,0,Math.PI*2);
+  c.moveTo(-53,85);c.arc(-115,85,62,0,Math.PI*2);
+  c.moveTo(-50,-262);c.lineTo(50,-262);c.lineTo(100,40);c.lineTo(-100,40);c.closePath();
+}
+
+/* ---------- levels ---------- */
+const LEVELS=[
+  {n:6,a:14,b:40},{n:10,a:14,b:60},{n:14,a:14,b:70,strip:1},{n:12,a:40,b:105},
+  {n:18,a:14,b:85,strip:1},{n:20,a:14,b:110},{n:24,a:14,b:115,strip:1},{n:30,a:14,b:130,strip:1}
+];
+const cfg=i=>LEVELS[i]||{n:Math.min(40,30+(i-7)),a:14,b:135,strip:i%2};
+const STRIP={x0:-180,x1:180,y0:-42,y1:120};
+
+/* ---------- state ---------- */
+let level=0,pores=[],flies=[],floats=[],sparks=[],strip=null;
+let active=null,holding=false,pressure=0,shake=0,peeling=false,peelSpeed=0,lastPeel=null;
+let popped=0,redCount=0,longest=0,stripCount=0,combo=0,comboT=0,tutorial=false,done=false,shine=-1;
+let time=0;
+
+function buildLevel(i){
+  level=i;const c=cfg(i);const R=rngOf(9001+i*7919);
+  pores=[];flies=[];floats=[];sparks=[];active=null;holding=false;pressure=0;
+  popped=0;redCount=0;longest=0;stripCount=0;combo=0;done=false;shine=-1;peeling=false;
+  let tries=0;
+  while(pores.length<c.n&&tries<6000){
+    tries++;
+    const x=lerp(-172,172,R()),y=lerp(-160,140,R());
+    if(!inNose(x,y)||inNostril(x,y,1.9))continue;
+    if(!(inNose(x+15,y)&&inNose(x-15,y)&&inNose(x,y+15)&&inNose(x,y-15)))continue;
+    if(pores.some(p=>Math.hypot(p.x-x,p.y-y)<27))continue;
+    const L=pores.length===0?c.b:c.a+(c.b-c.a)*Math.pow(R(),1.6);
+    let vx=x,vy=y-60;const vl=Math.hypot(vx,vy)||1;vx/=vl;vy/=vl;
+    let dx=vx*.6,dy=vy*.6-.4;const dl=Math.hypot(dx,dy);
+    pores.push({x,y,L,e:0,st:0,red:0,cd:0,dt:0,under:false,
+      a0:Math.atan2(dy/dl,dx/dl),curl:(R()-.5)*1.8,w:3.7+L/36,hue:R(),ph:R()*6});
+  }
+  if(c.strip){strip={peelX:STRIP.x0,on:true};
+    for(const p of pores)if(p.x>STRIP.x0&&p.x<STRIP.x1&&p.y>STRIP.y0&&p.y<STRIP.y1)p.under=true;
+  }else strip=null;
+  tutorial=i===0;
+  $('lvlLabel').textContent=`第 ${i+1} 关`;
+  setHint(strip?'先从左往右撕鼻贴，越慢带出越多':'按住毛孔，挤一挤');
+  drawBg();updHud();
+}
+function setHint(t){$('hint').textContent=t}
+function updHud(){$('leftN').textContent=pores.filter(p=>p.st===0).length;$('redN').textContent=redCount}
+
+/* ---------- audio ---------- */
+let AC=null,master,sqGain,sqFilt,peelGain,noiseBuf;
+function initAudio(){
+  if(AC){if(AC.state==='suspended')AC.resume();return}
+  try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+  master=AC.createGain();master.gain.value=save.muted?0:.9;master.connect(AC.destination);
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
+  const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const n1=AC.createBufferSource();n1.buffer=noiseBuf;n1.loop=true;
+  sqFilt=AC.createBiquadFilter();sqFilt.type='lowpass';sqFilt.frequency.value=300;sqFilt.Q.value=8;
+  sqGain=AC.createGain();sqGain.gain.value=0;n1.connect(sqFilt).connect(sqGain).connect(master);n1.start();
+  const n2=AC.createBufferSource();n2.buffer=noiseBuf;n2.loop=true;
+  const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=2600;bp.Q.value=.7;
+  peelGain=AC.createGain();peelGain.gain.value=0;n2.connect(bp).connect(peelGain).connect(master);n2.start();
+}
+function sPop(big){
+  if(!AC)return;const t=AC.currentTime;
+  const o=AC.createOscillator(),g=AC.createGain();o.type='sine';
+  o.frequency.setValueAtTime(big?420:640,t);o.frequency.exponentialRampToValueAtTime(big?110:170,t+.1);
+  g.gain.setValueAtTime(.55,t);g.gain.exponentialRampToValueAtTime(.001,t+.14);o.connect(g).connect(master);o.start(t);o.stop(t+.16);
+  const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g2=AC.createGain();n.buffer=noiseBuf;
+  f.type='lowpass';f.frequency.value=1200;g2.gain.setValueAtTime(.35,t);g2.gain.exponentialRampToValueAtTime(.001,t+.06);
+  n.connect(f).connect(g2).connect(master);n.start(t,Math.random());n.stop(t+.08);
+}
+function sOuch(){
+  if(!AC)return;const t=AC.currentTime;const o=AC.createOscillator(),g=AC.createGain();o.type='triangle';
+  o.frequency.setValueAtTime(200,t);o.frequency.exponentialRampToValueAtTime(80,t+.22);
+  g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g).connect(master);o.start(t);o.stop(t+.26);
+}
+function sChime(){
+  if(!AC)return;const t=AC.currentTime;[523,659,784,1047,1319].forEach((f,i)=>{
+    const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;const s=t+i*.08;
+    g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(.22,s+.01);g.gain.exponentialRampToValueAtTime(.001,s+.5);
+    o.connect(g).connect(master);o.start(s);o.stop(s+.55)});
+}
+function setLoop(g,v){if(AC)g.gain.setTargetAtTime(v,AC.currentTime,.03)}
+function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
+
+/* ---------- layout ---------- */
+function resize(){
+  const r=$('stage').getBoundingClientRect();W=r.width;H=r.height;DPR=Math.min(2,window.devicePixelRatio||1);
+  cv.width=bgc.width=Math.round(W*DPR);cv.height=bgc.height=Math.round(H*DPR);
+  S=Math.min(W/375,H/365);CX=W/2;CY=H/2+18*S;drawBg();
+}
+const toLocal=(px,py)=>[(px-CX)/S,(py-CY)/S];
+
+function drawBg(){
+  const c=bctx;if(!W)return;
+  c.setTransform(DPR,0,0,DPR,0,0);c.clearRect(0,0,W,H);
+  c.fillStyle='#F9E0CD';c.fillRect(0,0,W,H);
+  c.save();c.translate(CX,CY);c.scale(S,S);
+  // shadow
+  c.save();c.shadowColor='rgba(160,80,60,.32)';c.shadowBlur=28*S*DPR/DPR;c.shadowOffsetY=12*S;
+  nosePath(c);c.fillStyle='#F5C8A9';c.fill();c.restore();
+  // shading inside
+  c.save();nosePath(c);c.clip();
+  let g=c.createRadialGradient(-30,10,20,0,40,230);g.addColorStop(0,'rgba(255,230,210,.35)');g.addColorStop(.6,'rgba(220,140,110,0)');g.addColorStop(1,'rgba(190,100,80,.35)');
+  c.fillStyle=g;c.fillRect(-260,-280,520,460);
+  // wing creases
+  c.lineCap='round';
+  for(const sx of[-1,1]){c.save();c.scale(sx,1);
+    c.strokeStyle='rgba(176,92,74,.28)';c.lineWidth=7;c.filter='blur(2px)';
+    c.beginPath();c.arc(115,85,60,Math.PI*1.08,Math.PI*1.55);c.stroke();c.filter='none';c.restore()}
+  // nostrils
+  for(const sx of[-1,1]){c.save();c.translate(sx*50,138);c.rotate(sx*.18);
+    const ng=c.createRadialGradient(0,-3,2,0,0,30);ng.addColorStop(0,'#6E3328');ng.addColorStop(1,'#B5644F');
+    c.fillStyle=ng;c.beginPath();c.ellipse(0,0,28,14,0,0,Math.PI*2);c.fill();c.restore()}
+  // highlights
+  g=c.createRadialGradient(-28,-8,0,-28,-8,48);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');
+  c.fillStyle=g;c.beginPath();c.ellipse(-28,-8,48,32,-.3,0,Math.PI*2);c.fill();
+  g=c.createLinearGradient(-20,0,10,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.28)');g.addColorStop(1,'rgba(255,255,255,0)');
+  c.fillStyle=g;c.fillRect(-20,-230,30,190);
+  // skin speckle
+  const R=rngOf(77+level);c.fillStyle='rgba(150,80,60,.08)';
+  for(let i=0;i<260;i++){const x=lerp(-180,180,R()),y=lerp(-240,150,R());if(!inNose(x,y))continue;c.beginPath();c.arc(x,y,.6+R()*1.1,0,7);c.fill()}
+  c.restore();
+  // bridge fade into face
+  g=c.createLinearGradient(0,-265,0,-170);g.addColorStop(0,'#F9E0CD');g.addColorStop(1,'rgba(249,224,205,0)');
+  c.fillStyle=g;c.fillRect(-140,-300,280,132);
+  c.restore();
+}
+
+/* ---------- plug geometry ---------- */
+function plugPts(p,e,t){
+  const pts=[];let x=p.x,y=p.y,step=1.6;
+  const n=Math.max(1,Math.ceil(e/step));
+  for(let i=0;i<=n;i++){
+    const s=Math.min(e,i*step);
+    pts.push([x,y,s]);
+    const a=p.a0+p.curl*Math.pow(s/45,1.25)+.09*Math.sin(t*5+p.ph+s*.12)*(s/(e+1));
+    x+=Math.cos(a)*step;y+=Math.sin(a)*step;
+  }
+  return pts;
+}
+const TIP=[52,36,26],MID=[150,115,70],BODY=[236,222,170];
+function plugColor(p,u){
+  const tl=4+p.L*.05;
+  let c;
+  if(u<tl)c=TIP;else if(u<tl+7){const k=(u-tl)/7;c=TIP.map((v,i)=>lerp(v,MID[i],k))}
+  else{const k=clamp((u-tl-7)/10,0,1);c=MID.map((v,i)=>lerp(v,BODY[i],k));c[2]+=p.hue*18-9}
+  return`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+}
+function drawPlug(c,p,pts,e){
+  const n=pts.length;
+  for(let i=0;i<n;i++){const[x,y,s]=pts[i];const u=e-s;
+    const w=p.w*(u<3?.55+.15*u:1)*(s<4?1.1:1);
+    c.fillStyle=plugColor(p,u);c.beginPath();c.arc(x,y,w,0,7);c.fill()}
+  c.fillStyle='rgba(255,255,255,.35)';
+  for(let i=0;i<n;i+=2){const[x,y,s]=pts[i];const u=e-s;if(u<5)continue;
+    c.beginPath();c.arc(x-p.w*.35,y-p.w*.35,p.w*.35,0,7);c.fill()}
+}
+
+/* ---------- actions ---------- */
+function popPore(p,fromStrip){
+  p.st=1;p.dt=0;
+  const pts=plugPts(p,p.L,time);let mx=0,my=0;for(const q of pts){mx+=q[0];my+=q[1]}mx/=pts.length;my/=pts.length;
+  const out=Math.atan2(p.y-40,p.x)||-1.5;
+  flies.push({p,pts:pts.map(q=>[q[0]-mx,q[1]-my,q[2]]),x:mx,y:my,
+    vx:Math.cos(out)*60+(Math.random()-.5)*80,vy:fromStrip?-260:-180-Math.random()*80,va:(Math.random()-.5)*6,a:0,t:0});
+  for(let i=0;i<8;i++){const a=Math.random()*7;sparks.push({x:p.x,y:p.y,vx:Math.cos(a)*90,vy:Math.sin(a)*90,t:0})}
+  popped++;const mm=p.L/20;if(mm>longest)longest=mm;
+  if(fromStrip)stripCount++;
+  if(comboT>0)combo++;else combo=1;comboT=1.6;
+  let txt=mm.toFixed(1)+' mm';if(combo>=3&&!fromStrip)txt+=`  连击×${combo}`;
+  if(p.L>95&&!fromStrip)txt='好长！'+txt;
+  floats.push({x:p.x,y:p.y-20,text:txt,t:0});
+  sPop(p.L>70);buzz(p.L>70?22:10);
+  if(tutorial){tutorial=false;setHint('松手前看压力圈，别到红色')}
+  updHud();
+  if(pores.every(q=>q.st===1))finishLevel();
+}
+function ouch(p){
+  p.red=Math.min(1.5,p.red+1);p.cd=.7;redCount++;pressure=0;holding=false;active=null;shake=.35;
+  floats.push({x:p.x,y:p.y-22,text:'哎呀，红了',t:0,bad:true});
+  sOuch();buzz(40);updHud();setHint('压到红色会泛红，松手缓一缓再挤');
+}
+function finishLevel(){
+  done=true;shine=0;setLoop(sqGain,0);
+  setTimeout(sChime,350);
+  setTimeout(showResult,1300);
+}
+function showResult(){
+  const st=redCount===0?3:redCount<=2?2:1;
+  save.stars[level]=Math.max(save.stars[level]||0,st);save.unlocked=Math.max(save.unlocked,level+2);store();
+  $('rTitle').textContent=st===3?'清爽！':st===2?'还不错':'下手轻点～';
+  $('rStars').innerHTML='★'.repeat(st)+`<span class="off">${'★'.repeat(3-st)}</span>`;
+  $('rLine').textContent=stripCount?`鼻贴粘走了 ${stripCount} 颗，剩下的全靠手艺。`:st===3?'一点没红，手法老练。':'泛红会扣星，压力圈变黄就该松手啦。';
+  $('rCount').textContent=popped;$('rLong').textContent=longest.toFixed(1);$('rRed').textContent=redCount;
+  $('resultBox').hidden=false;
+}
+let toastT=0;
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),2000)}
+
+/* ---------- input ---------- */
+cv.addEventListener('pointerdown',ev=>{
+  initAudio();if(done)return;
+  cv.setPointerCapture(ev.pointerId);
+  const r=cv.getBoundingClientRect();const[x,y]=toLocal(ev.clientX-r.left,ev.clientY-r.top);
+  if(strip&&strip.on&&x>STRIP.x0-20&&x<STRIP.x1+20&&y>STRIP.y0-20&&y<STRIP.y1+20){
+    peeling=true;lastPeel={x,t:performance.now()};return}
+  let best=null,bd=30;
+  for(const p of pores){if(p.st||p.cd>0||p.under)continue;const d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=p}}
+  if(best){if(best!==active)pressure=Math.min(pressure,.15);active=best;holding=true}
+});
+cv.addEventListener('pointermove',ev=>{
+  if(!peeling||!strip||!strip.on)return;
+  const r=cv.getBoundingClientRect();const[x]=toLocal(ev.clientX-r.left,ev.clientY-r.top);
+  const now=performance.now();const dt=Math.max(8,now-lastPeel.t)/1000;
+  if(x>strip.peelX){
+    const sp=(x-strip.peelX)/dt;peelSpeed=lerp(peelSpeed,sp,.35);
+    const thr=peelSpeed<200?52:peelSpeed<480?36:20;
+    for(const p of pores){if(!p.under||p.x>x)continue;p.under=false;
+      if(p.L<=thr){p.e=p.L;popPore(p,true)}else{p.e=Math.max(p.e,Math.min(p.L*.5,20))}}
+    strip.peelX=x;
+    setLoop(peelGain,clamp(peelSpeed/900,.05,.35));
+    if(peelSpeed>480)setHint('太快啦！慢点撕带出来更多');else setHint('慢慢撕……');
+    if(strip.peelX>=STRIP.x1){strip.on=false;peeling=false;setLoop(peelGain,0);
+      toast(`鼻贴粘走了 ${stripCount} 颗`);setHint(pores.some(p=>!p.st)?'剩下的按住挤出来':'');}
+  }
+  lastPeel={x,t:now};
+});
+const up=()=>{holding=false;if(peeling){peeling=false;setLoop(peelGain,0)}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+
+/* ---------- loop ---------- */
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
+  update(dt);render();requestAnimationFrame(frame);
+}
+function update(dt){
+  comboT-=dt;shake=Math.max(0,shake-dt);
+  for(const p of pores){if(p.cd>0)p.cd-=dt;if(p.red>.3)p.red-=dt*.04;if(p.st)p.dt+=dt}
+  let rate=0;
+  if(active&&!done){
+    pressure+=holding?.72*dt:-1.6*dt;
+    if(pressure>=1){ouch(active)}
+    else{
+      rate=pressure<.22?0:52*Math.min(1,(pressure-.22)/.35);
+      active.e+=rate*dt;
+      if(active.e>=active.L){active.e=active.L;const p=active;active=null;holding=false;pressure=0;popPore(p,false)}
+      else if(!holding&&pressure<=0){pressure=0;active=null}
+    }
+  }else pressure=Math.max(0,pressure-1.6*dt);
+  if(AC){setLoop(sqGain,rate/52*.32);sqFilt.frequency.setTargetAtTime(220+rate*5+Math.sin(time*9)*40,AC.currentTime,.05)}
+  for(const f of flies){f.t+=dt;f.vy+=520*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.a+=f.va*dt}
+  flies=flies.filter(f=>f.t<1.4);
+  for(const s of sparks){s.t+=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vx*=.9;s.vy*=.9}
+  sparks=sparks.filter(s=>s.t<.5);
+  for(const f of floats)f.t+=dt;floats=floats.filter(f=>f.t<1.1);
+  if(shine>=0)shine+=dt;
+}
+function render(){
+  const c=ctx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);
+  c.drawImage(bgc,0,0);
+  const sx=shake>0?(Math.random()-.5)*8*shake:0,sy=shake>0?(Math.random()-.5)*8*shake:0;
+  c.setTransform(DPR*S,0,0,DPR*S,DPR*(CX+sx),DPR*(CY+sy));
+  // red marks
+  for(const p of pores){if(p.red<=0)continue;
+    const g=c.createRadialGradient(p.x,p.y,0,p.x,p.y,24);g.addColorStop(0,`rgba(232,80,70,${.42*Math.min(1,p.red)})`);g.addColorStop(1,'rgba(232,80,70,0)');
+    c.fillStyle=g;c.beginPath();c.arc(p.x,p.y,24,0,7);c.fill()}
+  // dimple under tool
+  if(active&&pressure>0){const g=c.createRadialGradient(active.x,active.y,8,active.x,active.y,26);
+    g.addColorStop(0,`rgba(255,235,220,${.4*pressure})`);g.addColorStop(.6,`rgba(150,70,60,${.25*pressure})`);g.addColorStop(1,'rgba(150,70,60,0)');
+    c.fillStyle=g;c.beginPath();c.arc(active.x,active.y,26,0,7);c.fill()}
+  // pores
+  for(const p of pores){
+    if(p.st){const k=clamp(1-p.dt/1.5,0,1);c.fillStyle=`rgba(200,110,95,${.15+.4*k})`;c.beginPath();c.arc(p.x,p.y,(2+p.L/60)*(.6+.4*k),0,7);c.fill();continue}
+    const r=2.7+p.L/38;
+    c.fillStyle='rgba(140,80,60,.28)';c.beginPath();c.arc(p.x,p.y,r+2.2,0,7);c.fill();
+    c.fillStyle='#3A271F';c.beginPath();c.arc(p.x,p.y,r,0,7);c.fill();
+    c.fillStyle='rgba(255,255,255,.35)';c.beginPath();c.arc(p.x-r*.35,p.y-r*.4,r*.3,0,7);c.fill();
+  }
+  // extruding plugs
+  for(const p of pores){if(p.st||p.e<=0)continue;drawPlug(c,p,plugPts(p,p.e,time),p.e)}
+  // tutorial pulse
+  if(tutorial&&!active&&pores[0]){const p=pores[0];const k=(time%1.2)/1.2;
+    c.strokeStyle=`rgba(62,143,122,${1-k})`;c.lineWidth=3;c.beginPath();c.arc(p.x,p.y,10+k*22,0,7);c.stroke()}
+  // tool
+  if(active){const p=active,rr=13+(1-pressure)*3;
+    c.save();c.lineCap='round';
+    const hx=p.x+Math.cos(.8)*rr,hy=p.y+Math.sin(.8)*rr;
+    c.strokeStyle='rgba(60,40,40,.18)';c.lineWidth=8;c.beginPath();c.moveTo(hx+3,hy+5);c.lineTo(hx+80,hy+90);c.stroke();
+    let g=c.createLinearGradient(hx,hy,hx+70,hy+80);g.addColorStop(0,'#F2F4F6');g.addColorStop(.5,'#A9B2BA');g.addColorStop(1,'#DDE2E6');
+    c.strokeStyle=g;c.lineWidth=5.5;c.beginPath();c.moveTo(hx,hy);c.lineTo(hx+76,hy+86);c.stroke();
+    g=c.createLinearGradient(p.x-rr,p.y-rr,p.x+rr,p.y+rr);g.addColorStop(0,'#FFFFFF');g.addColorStop(.5,'#9DA7B0');g.addColorStop(1,'#E8ECEF');
+    c.strokeStyle=g;c.lineWidth=3.6;c.beginPath();c.arc(p.x,p.y,rr,0,7);c.stroke();
+    // pressure ring
+    const col=pressure<.22?'rgba(140,110,100,.7)':pressure<.7?'#4FB08F':pressure<.86?'#F0B43C':(time*12%2<1?'#E0604F':'#FF8A7A');
+    c.strokeStyle='rgba(255,255,255,.6)';c.lineWidth=4;c.beginPath();c.arc(p.x,p.y,24,0,7);c.stroke();
+    c.strokeStyle=col;c.beginPath();c.arc(p.x,p.y,24,-Math.PI/2,-Math.PI/2+pressure*Math.PI*2);c.stroke();
+    c.restore();
+    // re-draw plug above tool ring for readability
+    if(p.e>0)drawPlug(c,p,plugPts(p,p.e,time),p.e);
+  }
+  // strip
+  if(strip&&strip.on)drawStrip(c);
+  // flying plugs
+  for(const f of flies){c.save();c.globalAlpha=clamp(1.4-f.t,0,1);c.translate(f.x,f.y);c.rotate(f.a);drawPlug(c,f.p,f.pts,f.p.L);c.restore()}
+  for(const s of sparks){c.fillStyle=`rgba(255,255,255,${1-s.t*2})`;c.beginPath();c.arc(s.x,s.y,2.2,0,7);c.fill()}
+  // shine sweep
+  if(shine>=0&&shine<1.2){c.save();nosePath(c);c.clip();const x=lerp(-320,320,shine/1.2);
+    const g=c.createLinearGradient(x-60,0,x+60,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle=g;c.fillRect(-300,-280,600,460);c.restore()}
+  // floats
+  c.textAlign='center';c.font='bold 15px system-ui,"PingFang SC",sans-serif';
+  for(const f of floats){const a=clamp(1.1-f.t,0,1);c.globalAlpha=a;c.lineWidth=4;c.strokeStyle='rgba(255,255,255,.9)';
+    c.strokeText(f.text,f.x,f.y-f.t*40);c.fillStyle=f.bad?'#D24A3B':'#4A2E28';c.fillText(f.text,f.x,f.y-f.t*40)}
+  c.globalAlpha=1;
+}
+function rrect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function drawStrip(c){
+  const{x0,x1,y0,y1}=STRIP,px=strip.peelX;
+  c.save();
+  c.beginPath();c.rect(px,y0-20,x1-px+20,y1-y0+40);c.clip();
+  c.shadowColor='rgba(120,70,50,.25)';c.shadowBlur=10*S*DPR;c.shadowOffsetY=3*S*DPR;
+  rrect(c,x0,y0,x1-x0,y1-y0,26);c.fillStyle='rgba(255,250,244,.96)';c.fill();
+  c.shadowColor='transparent';
+  c.fillStyle='rgba(160,120,100,.12)';
+  for(let x=x0+12;x<x1;x+=11)for(let y=y0+10;y<y1;y+=11){c.beginPath();c.arc(x,y,1.2,0,7);c.fill()}
+  c.strokeStyle='rgba(200,160,140,.6)';c.lineWidth=1.5;rrect(c,x0+6,y0+6,x1-x0-12,y1-y0-12,20);c.setLineDash([5,5]);c.stroke();c.setLineDash([]);
+  c.restore();
+  if(px<=x0+1){
+    // pull tab
+    c.save();c.translate(x0,(y0+y1)/2);const k=Math.sin(time*4)*3;
+    c.fillStyle='#5FB8A0';rrect(c,-28+k,-16,40,32,10);c.fill();
+    c.fillStyle='#fff';c.font='15px "ZCOOL KuaiLe",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('撕→',-8+k,1);c.restore();
+  }else{
+    // lifted flap
+    const fw=Math.min(48,px-x0);
+    c.save();
+    let g=c.createLinearGradient(px-fw,0,px,0);g.addColorStop(0,'#FFFFFF');g.addColorStop(1,'#EADCCF');
+    c.fillStyle=g;c.shadowColor='rgba(120,70,50,.3)';c.shadowBlur=8*S*DPR;
+    c.beginPath();c.moveTo(px,y0);c.lineTo(px-fw,y0-26);c.lineTo(px-fw,y1-10);c.lineTo(px,y1);c.closePath();c.fill();
+    c.shadowColor='transparent';
+    g=c.createLinearGradient(px-3,0,px+9,0);g.addColorStop(0,'rgba(140,100,80,.35)');g.addColorStop(1,'rgba(140,100,80,0)');
+    c.fillStyle=g;c.fillRect(px,y0,9,y1-y0);
+    c.restore();
+  }
+}
+
+/* ---------- menus ---------- */
+function renderLevels(){
+  const box=$('levels');box.innerHTML='';const n=Math.max(8,save.unlocked);
+  for(let i=0;i<n;i++){const b=document.createElement('button');b.className='lv'+(i===level?' cur':'');
+    b.disabled=i>=save.unlocked;const st=save.stars[i]||0;
+    b.innerHTML=`${i+1}<small>${'★'.repeat(st)}${cfg(i).strip?' 贴':''}</small>`;
+    b.onclick=()=>{initAudio();buildLevel(i);$('menuBox').hidden=true};box.appendChild(b)}
+  $('goBtn').textContent=save.unlocked>1?`继续 第 ${Math.min(save.unlocked,Math.max(8,save.unlocked))} 关`:'开始';
+}
+$('goBtn').onclick=()=>{initAudio();buildLevel(save.unlocked-1);$('menuBox').hidden=true};
+$('menuBtn').onclick=()=>{renderLevels();$('menuBox').hidden=false};
+$('menuBox').addEventListener('click',e=>{if(e.target.id==='menuBox')$('menuBox').hidden=true});
+$('againBtn').onclick=()=>{$('resultBox').hidden=true;buildLevel(level)};
+$('nextBtn').onclick=()=>{$('resultBox').hidden=true;buildLevel(level+1)};
+function soundIcon(){$('soundIcon').innerHTML=save.muted?'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/>':'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>'}
+$('soundBtn').onclick=()=>{save.muted=!save.muted;store();soundIcon();initAudio();if(master)master.gain.value=save.muted?0:.9};
+
+window.addEventListener('resize',resize);
+soundIcon();resize();buildLevel(Math.max(0,save.unlocked-1));renderLevels();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{});
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
