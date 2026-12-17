@@ -467,8 +467,8 @@ const TOOLS=[
 let tool='towel';
 {const tray=$('tray');tray.innerHTML=TOOLS.map(([id,name,svg],i)=>`<button class="tool" data-t="${id}"><i>${i+1}</i><svg viewBox="0 0 24 24">${svg}</svg>${name}</button>`).join('');
  tray.addEventListener('click',e=>{const b=e.target.closest('.tool');if(b){initAudio();setTool(b.dataset.t);click(.2,3000)}})}
-const TOOL_HINT={towel:'在鼻子上来回敷，热了毛孔会变软冒头',loop:'按住小黑点挤，皮肤发红就松一松，按住滑过去能连续挤',scraper:'在鼻子上来回刮，没热敷就刮容易红',
-  suction:'按住不放慢慢吸，圈快满了就松手',tweezer:'夹住已经冒头的油脂，往外拉；太快会断',strip:'点一下鼻子贴上鼻贴',wipe:'来回擦掉挤出来的黑头和残留油脂',ice:'来回敷，退红、毛孔收小'};
+const TOOL_HINT={towel:'在鼻子上来回敷，热了毛孔会变软冒头',loop:'按住小黑点慢慢挤，按住滑过去能连续挤',scraper:'在鼻子上来回刮，没热敷就刮容易红',
+  suction:'按住慢慢吸，滑过去能一路吸',tweezer:'夹住已经冒头的油脂，往外拉；太快会断',strip:'点一下鼻子贴上鼻贴',wipe:'来回擦掉挤出来的黑头和残留油脂',ice:'来回敷，退红、毛孔收小'};
 function setTool(t){tool=t;for(const b of document.querySelectorAll('.tool'))b.classList.toggle('on',b.dataset.t===t);
   if(t==='strip'&&strip)setHint(strip.phase==='dry'?'等鼻贴变干……':'从鼻贴左边开始，往右慢慢撕');else setHint(TOOL_HINT[t])}
 
@@ -664,8 +664,8 @@ function update(dt){
       if(!a.hold)act=null;else if(a.lp&&!a.p)showTool('loop',a.lp,0);}
     if(a.t==='loop'){if(act&&act.p){const a=act,p=a.p;
       pressure+=a.hold?.75*dt:-1.0*dt;
-      if(pressure>=1){p.cd=.7;ouch(p.P.x,p.P.y,'压到红色会泛红，松手缓一缓再挤');pressure=0;act=null}
-      else{rate=pressure<.22?0:.12*(1+p.soft)*Math.min(1,(pressure-.22)/.35)*(.6+.4*Math.sin(time*3+p.ph)**2);p.e+=rate*dt;p.dirty=true;
+      pressure=Math.min(pressure,.95);
+      {rate=pressure<.22?0:.12*(1+p.soft)*Math.min(1,(pressure-.22)/.35)*(.6+.4*Math.sin(time*3+p.ph)**2);p.e+=rate*dt;p.dirty=true;
         if(p.e>=p.L){popPore(p,'loop');p.press=0;pressure=Math.min(pressure,.3);if(a.hold)a.p=null;else{act=null;pressure=0}}else if(!a.hold&&pressure<=0){pressure=0;act=null}}
       if(act&&act.p){p.press=pressure;ringP=pressure;ringAt=p.P;showTool('loop',p.P,pressure)}else if(!act)showTool(null);
     }}else if(a.t==='suction'){
@@ -674,8 +674,7 @@ function update(dt){
       forVerts(lp.x,lp.y,.3,(k,d)=>addD(k,s*.13*sq(1-sq(d/.3))));
       for(const p of pores){if(p.st||underStrip(p))continue;const d=Math.hypot(p.P.x-lp.x,p.P.y-lp.y);if(d>.25)continue;
         p.e+=dt*s*.09*(.5+p.soft)*(p.L<.2?1.6:.55)*(1-d/.3);p.dirty=true;if(p.e>=p.L)popPore(p,'suction')}
-      blob(redX,lp.x,lp.y,.28,'240,130,120',.02*s);
-      if(pressure>=1){ouch(lp.x,lp.y,'吸太久啦，松手让皮肤歇一歇',1.1);pressure=0;act.hold=false}
+      pressure=Math.min(pressure,.95);
       if(!a.hold&&pressure<=0)act=null;
       ringP=s;ringAt=lp;rub=a.hold?.12*s:0;if(act)showTool('suction',new THREE.Vector3(lp.x,lp.y,0),-s*1.2);else showTool(null);
     }else if(a.t==='tweezer'){const p=a.p;
@@ -743,7 +742,6 @@ function update(dt){
   if(ovDirty)compose();
   // ring overlay
   // no ring on screen: when pressing too hard the skin itself flushes red as a warning
-  if(ringP!==null&&ringAt&&ringP>.6&&Math.random()<.5)blob(redX,ringAt.x,ringAt.y,.2,'235,95,85',.05*(ringP-.6));
   if(false){const[x,y]=toScreen(ringAt);
     const col=ringP<.22?'#B49A90':ringP<.7?'#4FB08F':ringP<.86?'#F0B43C':(time*12%2<1?'#E0604F':'#FF8A7A');
     ringArc.setAttribute('stroke',col);ringArc.setAttribute('stroke-dasharray',`${(ringP*201).toFixed(1)} 999`)}
