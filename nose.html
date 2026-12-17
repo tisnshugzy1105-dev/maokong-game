@@ -129,7 +129,54 @@ const loadImg=src=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(i
 const [hImg,cImg]=await Promise.all([loadImg('face-h.png'),loadImg('face-c.jpg')]);
 const HW=hImg.width,HH=hImg.height,HF=new Float32Array(HW*HH),HM=new Uint8Array(HW*HH);
 {const c=document.createElement('canvas');c.width=HW;c.height=HH;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(hImg,0,0);const d=x.getImageData(0,0,HW,HH).data;
- for(let i=0;i<HW*HH;i++){const on=d[i*4+2]>0;HM[i]=on?1:0;const z=on?(d[i*4]*256+d[i*4+1])/65535*5.2-2.6:-2.6;HF[i]=on?Math.max(-9,(z-2.5896)*2.54+1.55):-30}}
+ for(let i=0;i<HW*HH;i++){const on=d[i*4+2]>0;HM[i]=on?1:0;const z=on?(d[i*4]*256+d[i*4+1])/65535*5.2-2.6:-2.6;HF[i]=on?Math.max(-9,(z-2.5896)*2.54+1.55):-30}
+ // soften the scan into a smooth, doll-like face (mask-weighted separable box blur, 3 passes)
+ const N=HW*HH,V=new Float32Array(N),W=new Float32Array(N),T=new Float32Array(N),T2=new Float32Array(N),r=11;
+ for(let i=0;i<N;i++){W[i]=HM[i];V[i]=HM[i]?HF[i]:0}
+ const pass=(A,horiz)=>{const L=horiz?HW:HH,M=horiz?HH:HW,st=horiz?1:HW,ln=horiz?HW:1;
+   for(let m=0;m<M;m++){const b=m*ln;let acc=0;for(let k=-r;k<=r;k++)acc+=A[b+clamp(k,0,L-1)*st];
+     for(let l=0;l<L;l++){T[b+l*st]=acc/(2*r+1);acc+=A[b+Math.min(L-1,l+r+1)*st]-A[b+Math.max(0,l-r)*st]}}
+   A.set(T)};
+ for(let k=0;k<3;k++){pass(V,1);pass(V,0);pass(W,1);pass(W,0)}
+ for(let i=0;i<N;i++)if(HM[i]&&W[i]>.01)HF[i]=Math.max(-9,V[i]/W[i])}
+// painted, softly stylised face colour (replaces the photo texture)
+const faceC=document.createElement('canvas');faceC.width=faceC.height=1024;{
+ const c=faceC.getContext('2d'),S=1024,toC=(x,y)=>[(x+5.8)/11.6*S,(8.2-y)/15*S],u=S/11.6,v=S/15;
+ c.fillStyle='#E8DCD0';c.fillRect(0,0,S,S);
+ const mk=document.createElement('canvas');mk.width=HW;mk.height=HH;{const x=mk.getContext('2d'),id=x.createImageData(HW,HH);
+   for(let i=0;i<HW*HH;i++){id.data[i*4]=241;id.data[i*4+1]=205;id.data[i*4+2]=182;id.data[i*4+3]=HM[i]?255:0}x.putImageData(id,0,0)}
+ c.filter='blur(3px)';c.drawImage(mk,0,0,S,S);c.filter='none';
+ const ell=(x,y,rx,ry,col0,col1,op)=>{const[cx,cy]=toC(x,y);c.save();c.globalCompositeOperation=op||'source-atop';c.translate(cx,cy);c.scale(rx*u,ry*v);
+   const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,col0);g.addColorStop(1,col1);c.fillStyle=g;c.beginPath();c.arc(0,0,1,0,7);c.fill();c.restore()};
+ ell(-.1,1.,3.2,4.2,'rgba(255,226,206,.55)','rgba(255,226,206,0)');           // soft glow centre
+ ell(-2.15,-.35,1.05,.75,'rgba(244,140,140,.38)','rgba(244,140,140,0)');ell(2.0,-.35,1.05,.75,'rgba(244,140,140,.38)','rgba(244,140,140,0)'); // blush
+ ell(-.05,-.25,.55,.5,'rgba(240,160,150,.22)','rgba(240,160,150,0)');          // rosy nose tip
+ {const hc=document.createElement('canvas');hc.width=hc.height=S;const h=hc.getContext('2d');   // soft hair framing the face
+  const[t0,t1]=toC(0,1.2);const g=h.createLinearGradient(0,0,0,t1);g.addColorStop(0,'#4e3426');g.addColorStop(.8,'#6a4632');g.addColorStop(1,'rgba(106,70,50,0)');
+  h.fillStyle=g;h.fillRect(0,0,S,t1);
+  for(let i=0;i<500;i++){const R2=rngOf(i+7),x0=R2()*S,y0=R2()*t1*.9;h.strokeStyle=`rgba(${120+R2()*40|0},${85+R2()*30|0},${60+R2()*20|0},.25)`;h.lineWidth=1.5;h.beginPath();h.moveTo(x0,y0);h.quadraticCurveTo(x0+(R2()-.5)*40,y0+30,x0+(R2()-.5)*30,y0+60);h.stroke()}
+  h.globalCompositeOperation='destination-out';h.filter='blur(14px)';const[fx,fy]=toC(-.08,.2);h.beginPath();h.ellipse(fx,fy,3.0*u,4.85*v,0,0,7);h.fill();
+  h.filter='none';c.globalCompositeOperation='source-atop';c.drawImage(hc,0,0)}
+ c.globalCompositeOperation='source-atop';c.lineCap='round';c.lineJoin='round';
+ // closed, relaxed eyes with lashes
+ for(const ex of[-1.88,1.68]){const[cx,cy]=toC(ex,1.42),w=.56*u;
+   c.strokeStyle='rgba(70,44,36,.9)';c.lineWidth=5;c.beginPath();c.moveTo(cx-w,cy-4);c.quadraticCurveTo(cx,cy+w*.42,cx+w,cy-4);c.stroke();
+   c.lineWidth=2.6;for(let k=0;k<6;k++){const t=.15+k*.14,px=cx-w+2*w*t,py=cy-4+(w*.42)*4*t*(1-t)*.5*2;const dx=(t-.5)*10;c.beginPath();c.moveTo(px,py);c.lineTo(px+dx,py+9);c.stroke()}
+   c.strokeStyle='rgba(200,150,135,.35)';c.lineWidth=3;c.beginPath();c.moveTo(cx-w*.9,cy-14);c.quadraticCurveTo(cx,cy-w*.1,cx+w*.9,cy-14);c.stroke()}
+ // soft brows
+ c.filter='blur(1.5px)';for(const bx of[-1.85,1.65]){const s2=Math.sign(bx),[a0,a1]=toC(bx-s2*.6,2.12),[m0,m1]=toC(bx,2.38),[b0,b1]=toC(bx+s2*.55,2.2);
+   for(let k=0;k<3;k++){c.strokeStyle=`rgba(98,66,48,${.35})`;c.lineWidth=14-k*4;c.beginPath();c.moveTo(a0,a1);c.quadraticCurveTo(m0,m1-6,b0,b1);c.stroke()}}
+ c.filter='none';
+ // lips
+ {const[mx,my]=toC(-.05,-1.62),w=.62*u,h=.2*v;
+  const g=c.createLinearGradient(0,my-h,0,my+h*1.4);g.addColorStop(0,'#d98483');g.addColorStop(1,'#e79a96');c.fillStyle=g;
+  c.beginPath();c.moveTo(mx-w,my);c.quadraticCurveTo(mx-w*.5,my-h*1.1,mx-w*.08,my-h*.75);c.quadraticCurveTo(mx,my-h*.55,mx+w*.08,my-h*.75);
+  c.quadraticCurveTo(mx+w*.5,my-h*1.1,mx+w,my);c.quadraticCurveTo(mx,my+h*1.5,mx-w,my);c.fill();
+  c.strokeStyle='rgba(150,70,70,.7)';c.lineWidth=2.5;c.beginPath();c.moveTo(mx-w*.95,my);c.quadraticCurveTo(mx,my+h*.35,mx+w*.95,my);c.stroke();
+  c.fillStyle='rgba(255,235,230,.35)';c.beginPath();c.ellipse(mx-w*.1,my+h*.55,w*.3,h*.18,0,0,7);c.fill()}
+ // nostril shadows
+ for(const nx of[-.6,.5]){ell(nx,-.72,.16,.09,'rgba(120,70,60,.45)','rgba(120,70,60,0)')}
+ c.globalCompositeOperation='source-over'}
 function headQ(x,y){return sq((x+.1)/3.75)+sq((y-1.3)/5.7)}
 function height(x,y){
   let u=(x+5.8)/11.6*(HW-1),v=(8.2-y)/15*(HH-1);u=clamp(u,0,HW-1.001);v=clamp(v,0,HH-1.001);
@@ -180,8 +227,9 @@ const roughC=document.createElement('canvas');roughC.width=roughC.height=256;{co
   const toC=(x,y)=>[(x+SW/2)/SW*256,(1-(y-Y0)/SH)*256];
   for(const[x,y,rx,ry,v]of[[0,1.2,.9,2.6,.55],[0,4.4,2,1.2,.4],[0,-.1,1.1,.7,.6],[0,-3.3,.9,.6,.3]]){const[cx,cy]=toC(x,y);c.save();c.translate(cx,cy);c.scale(rx/SW*256,ry/SH*256);const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(70,70,70,${v})`);g.addColorStop(1,'rgba(70,70,70,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,1,0,7);c.fill();c.restore()}}
 const roughTex=new THREE.CanvasTexture(roughC);
+let cleanSkin=false;
 function compose(){
-  ovX.globalCompositeOperation='source-over';ovX.drawImage(cImg,0,0,OV,OV);ovX.globalCompositeOperation='multiply';ovX.drawImage(detailC,0,0);
+  ovX.globalCompositeOperation='source-over';ovX.drawImage(faceC,0,0,OV,OV);ovX.globalCompositeOperation='multiply';ovX.globalAlpha=cleanSkin?.25:1;ovX.drawImage(detailC,0,0);ovX.globalAlpha=1;
   ovX.globalCompositeOperation='multiply';ovX.drawImage(warmC,0,0);ovX.drawImage(redC,0,0);
   ovX.globalCompositeOperation='source-over';ovX.drawImage(smearC,0,0);
   ovTex.needsUpdate=true;ovDirty=false;
@@ -197,7 +245,7 @@ function skinBump(){
   const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(9,11);t.anisotropy=4;return t;
 }
 const skinMat=new THREE.MeshPhysicalMaterial({vertexColors:true,map:ovTex,roughness:1,roughnessMap:roughTex,clearcoat:.12,clearcoatRoughness:.5,
-  sheen:.7,sheenColor:new THREE.Color('#ffb9a3'),sheenRoughness:.5,bumpMap:skinBump(),bumpScale:1.1,envMapIntensity:.5,specularIntensity:.6});
+  sheen:.7,sheenColor:new THREE.Color('#ffb9a3'),sheenRoughness:.5,bumpMap:skinBump(),bumpScale:1.1,envMapIntensity:.5,specularIntensity:.6,emissive:new THREE.Color('#ffe2d4'),emissiveIntensity:0});
 const nose=new THREE.Mesh(geo,skinMat);nose.receiveShadow=true;world.add(nose);
 scene.fog=new THREE.Fog(scene.background.clone(),1,2);
 
@@ -232,7 +280,7 @@ capInst.castShadow=true;world.add(discInst,capInst);
 const PORE_DARK=new THREE.Color('#4a2c20'),PORE_OPEN=new THREE.Color('#9a6650'),HOLE=new THREE.Color('#A8584A');
 const plugMat=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.38,clearcoat:.55,clearcoatRoughness:.2,sheen:.8,sheenColor:new THREE.Color('#fff6dc'),sheenRoughness:.4,emissive:new THREE.Color('#3a2a10'),emissiveIntensity:.18,envMapIntensity:.8});
 const tipMat=new THREE.MeshStandardMaterial({vertexColors:false,color:'#2E2118',roughness:.3});
-const m4=new THREE.Matrix4(),v3=new THREE.Vector3(),s3=new THREE.Vector3(),tmpC=new THREE.Color();
+const m4=new THREE.Matrix4(),v3=new THREE.Vector3(),s3=new THREE.Vector3(),tmpC=new THREE.Color(),PUS_BASE=new THREE.Color('#c9766a'),PUS_HEAD=new THREE.Color('#f6efd8');
 
 const LEVELS=[100,140,180,220,260,300,330,340];
 const MM=8;
@@ -243,8 +291,9 @@ function buildLevel(i){const N=clamp(+save.count||1000,100,MAXP);
   for(const p of pores){if(p.mesh){world.remove(p.mesh);p.mesh.geometry.dispose();world.remove(p.tipM)}}
   for(const f of flies)world.remove(f.mesh);
   if(strip)removeStrip();
+  if(mask)removeMask();skinMat.clearcoat=.12;skinMat.emissiveIntensity=0;cleanSkin=false;skinMat.bumpScale=1.1;ovDirty=true;
   level=i;const R=rngOf(Math.random()*1e9|0);
-  const md=Math.max(.024,.052*Math.sqrt(1000/N)),rs=clamp(Math.sqrt(900/N)*1.1,.6,1),GC=md,grid=new Map(),gk=(a,b)=>a+','+b;
+  const md=Math.max(.018,.034*Math.sqrt(1000/N)),rs=clamp(Math.sqrt(900/N)*1.05,.6,1),GC=md,grid=new Map(),gk=(a,b)=>a+','+b;
   pores=[];flies=[];smears=[];done=false;finished=false;popped=0;redCount=0;longest=0;combo=0;shine=-1;
   let tries=0;
   while(pores.length<N&&tries<Math.max(80000,N*300)){tries++;
@@ -257,7 +306,7 @@ function buildLevel(i){const N=clamp(+save.count||1000,100,MAXP);
     const n=normalAt(x,y);if(n.z<.45)continue;
     if(E(ax,y,.62,-.7,.32,.2)>.3)continue;
     // denser on the tip and wings
-    const dens=2.4*E(x,y,-.05,.45,.72,1.35)+2*E(ax,y,.8,-.35,.48,.42)+.6*E(x,y,0,3.9,1.5,.9)+.55*E(ax,y,1.25,-.45,.55,.55)+.35*E(x,y,0,-3.1,.8,.5)+.012;
+    const dens=4*E(x,y,-.05,.35,.62,1.3)+3.2*E(ax,y,.78,-.38,.45,.4)+3*E(x,y,-.05,-3.1,.85,.55)+.15*E(ax,y,1.2,-.5,.5,.5)+.06*E(x,y,0,3.9,1.4,.8)+.002;
     if(R()>dens)continue;
     const P=new THREE.Vector3(x,y,h);
     {const gx=Math.floor(x/GC),gy=Math.floor(y/GC);let hit=false;for(let a=-1;a<=1&&!hit;a++)for(let b=-1;b<=1&&!hit;b++){const c=grid.get(gk(gx+a,gy+b));if(c)for(const q of c)if(q.P.distanceTo(P)<md){hit=true;break}}
@@ -266,9 +315,12 @@ function buildLevel(i){const N=clamp(+save.count||1000,100,MAXP);
     const L=pores.length<2?.55+R()*.3:roll<.75?.08+R()*.12:roll<.94?.2+R()*.25:.45+R()*.5;
     let tan=new THREE.Vector3().crossVectors(n,new THREE.Vector3(0,0,1));
     if(tan.lengthSq()<1e-4)tan.set(1,0,0);tan.normalize();if(R()<.5)tan.negate();
-    const yellow=R();
-    pores.push({i:pores.length,P,n,L,e:0,st:0,red:0,soft:0,hole:1,press:0,cd:0,tan,curl:.2+R()*.9,
-      r:(.011+L*.03)*rs,ph:R()*6,q:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),n),
+    const yellow=R(),pus=pores.length>=2&&R()<.04;
+    pores.push(pus?{i:pores.length,P,n,L:.16+R()*.2,e:0,st:0,red:0,soft:0,hole:1,press:0,cd:0,tan,curl:.05+R()*.25,pus:true,
+      r:(.045+R()*.02)*rs,ph:R()*6,q:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),n),
+      body:new THREE.Color().setHSL(.12+R()*.02,.45+R()*.2,.86+R()*.06),dark:false,mesh:null,builtE:-1,dirty:true}
+     :{i:pores.length,P,n,L,e:0,st:0,red:0,soft:0,hole:1,press:0,cd:0,tan,curl:.2+R()*.9,
+      r:(.016+L*.036)*rs,ph:R()*6,q:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),n),
       body:new THREE.Color().setHSL(.115+yellow*.025,.6+yellow*.2,.6+yellow*.08),dark:L>.2||R()<.3,mesh:null,builtE:-1,dirty:true});
     {const q=pores[pores.length-1],k=gk(Math.floor(x/GC),Math.floor(y/GC));(grid.get(k)||grid.set(k,[]).get(k)).push(q)}
   }
@@ -277,6 +329,7 @@ function buildLevel(i){const N=clamp(+save.count||1000,100,MAXP);
   discInst.instanceMatrix.needsUpdate=capInst.instanceMatrix.needsUpdate=true;
   if(discInst.instanceColor)discInst.instanceColor.needsUpdate=true;if(capInst.instanceColor)capInst.instanceColor.needsUpdate=true;
   for(const c of[warmX,redX,smearX])c.clearRect(0,0,OV,OV);ovDirty=true;
+  for(const p of pores)if(p.pus){blob(redX,p.P.x,p.P.y,p.r*4.2,'232,128,118',.55);blob(redX,p.P.x,p.P.y,p.r*2.2,'220,105,95',.5)}
   $('lvlLabel').textContent=`${pores.length} 颗`;$('doneBtn').hidden=true;
   setTool('towel');setHint('先用热毛巾来回敷一敷，毛孔变软更好清');updHud();
 }
@@ -284,15 +337,15 @@ function setInst(p){
   const lift=.045*p.press;
   // opening / hole
   v3.copy(p.P).addScaledVector(p.n,.003+lift);
-  const ds=p.st?p.r*1.5*(.35+.65*p.hole):p.r*(p.dark?1.75:1.6);
+  const ds=p.st?p.r*1.5*(.35+.65*p.hole):p.r*(p.pus?2.3:p.dark?1.75:1.6);
   m4.compose(v3,p.q,s3.set(ds,ds,ds));discInst.setMatrixAt(p.i,m4);
-  discInst.setColorAt(p.i,p.st?tmpC.copy(HOLE).lerp(PORE_DARK,.35*p.hole):p.dark?PORE_DARK:PORE_OPEN);
+  discInst.setColorAt(p.i,p.st?tmpC.copy(HOLE).lerp(PORE_DARK,.35*p.hole):p.pus?PUS_BASE:p.dark?PORE_DARK:PORE_OPEN);
   // dome head (only while it has not come out far)
-  if(p.st||p.e>=.03){m4.makeScale(0,0,0)}
-  else{v3.copy(p.P).addScaledVector(p.n,lift+p.r*.12+p.e*.7+p.soft*p.r*.35);const hr=p.r*(.9+p.soft*.15);
-    m4.compose(v3,p.q,s3.set(hr,hr,hr*((p.dark?.22:.38)+p.soft*.3+p.e*8)))}
+  if(p.st||p.e>=(p.pus?.06:.03)){m4.makeScale(0,0,0)}
+  else{v3.copy(p.P).addScaledVector(p.n,lift+p.r*.12+p.e*.7+p.soft*p.r*.35);const hr=p.r*(p.pus?1.15-p.e*3:.9+p.soft*.15);
+    m4.compose(v3,p.q,s3.set(hr,hr,hr*(p.pus?.75+p.soft*.25:(p.dark?.22:.38)+p.soft*.3+p.e*8)))}
   capInst.setMatrixAt(p.i,m4);
-  capInst.setColorAt(p.i,p.dark?tmpC.set('#1f150f').lerp(p.body,.05):tmpC.copy(p.body).multiplyScalar(.85).lerp(PORE_OPEN,.35));
+  capInst.setColorAt(p.i,p.pus?PUS_HEAD:p.dark?tmpC.set('#1f150f').lerp(p.body,.05):tmpC.copy(p.body).multiplyScalar(.85).lerp(PORE_OPEN,.35));
   p.dirty=false;
 }
 function flushInst(){discInst.instanceMatrix.needsUpdate=true;capInst.instanceMatrix.needsUpdate=true;
@@ -475,14 +528,15 @@ const TOOLS=[
   ['strip','鼻贴','<path d="M3 10c3-3 15-3 18 0v4c-3 3-15 3-18 0z"/><circle cx="8" cy="12" r=".6"/><circle cx="12" cy="12" r=".6"/><circle cx="16" cy="12" r=".6"/>'],
   ['wipe','湿巾','<path d="M5 6h14l-2 13H7z"/><path d="M9 10c2 1 4 1 6 0"/>'],
   ['ice','冰棉','<circle cx="12" cy="12" r="8"/><path d="M12 7v10M8 9l8 6M16 9l-8 6"/>'],
+  ['mask','面膜','<path d="M6 5c4-2 8-2 12 0c1 6 0 11-6 15C6 16 5 11 6 5z"/><path d="M8.5 9.5h2M13.5 9.5h2M10 15c1.3.8 2.7.8 4 0"/>'],
 ];
 let tool='towel';
 {const tray=$('tray');tray.innerHTML=TOOLS.map(([id,name,svg],i)=>`<button class="tool" data-t="${id}"><i>${i+1}</i><svg viewBox="0 0 24 24">${svg}</svg>${name}</button>`).join('');
  tray.addEventListener('click',e=>{const b=e.target.closest('.tool');if(b){initAudio();setTool(b.dataset.t);click(.2,3000)}})}
 const TOOL_HINT={towel:'在鼻子上来回敷，热了毛孔会变软冒头',loop:'按住小黑点慢慢挤，按住滑过去能连续挤',scraper:'在鼻子上来回刮，没热敷就刮容易红',
-  suction:'按住慢慢吸，滑过去能一路吸',tweezer:'夹住已经冒头的油脂，往外拉；太快会断',strip:'点一下鼻子贴上鼻贴',wipe:'来回擦掉挤出来的黑头和残留油脂',ice:'来回敷，退红、毛孔收小'};
+  suction:'按住慢慢吸，滑过去能一路吸',tweezer:'夹住已经冒头的油脂，往外拉；太快会断',strip:'点一下鼻子贴上鼻贴',wipe:'来回擦掉挤出来的黑头和残留油脂',ice:'来回敷，退红、毛孔收小',mask:'点一下脸，敷上补水面膜，等一会儿再揭下来'};
 function setTool(t){tool=t;for(const b of document.querySelectorAll('.tool'))b.classList.toggle('on',b.dataset.t===t);
-  if(t==='strip'&&strip)setHint(strip.phase==='dry'?'等鼻贴变干……':'从鼻贴左边开始，往右慢慢撕');else setHint(TOOL_HINT[t])}
+  if(t==='mask'&&mask)setHint(mask.phase==='on'?'面膜正在吸收……':'点一下，慢慢揭下面膜');else if(t==='strip'&&strip)setHint(strip.phase==='dry'?'等鼻贴变干……':'从鼻贴左边开始，往右慢慢撕');else setHint(TOOL_HINT[t])}
 
 /* ---------- nose strip ---------- */
 let strip=null;
@@ -507,6 +561,48 @@ function shapeStrip(){
 function removeStrip(){world.remove(strip.mesh);strip.mesh.geometry.dispose();strip=null}
 const underStrip=p=>strip&&p.P.x>strip.peelX&&p.P.x>SX0&&p.P.x<SX1&&p.P.y>SY0&&p.P.y<SY1;
 
+/* ---------- sheet mask: put it on, wait, peel it off -> clear, glowing skin ---------- */
+let mask=null;
+const MX0=-3.4,MX1=3.3,MY0=-4.3,MY1=4.9;
+const maskTex=(()=>{const S=512,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
+  const toC=(gx,gy)=>[(gx-MX0)/(MX1-MX0)*S,(MY1-gy)/(MY1-MY0)*S],sx=S/(MX1-MX0),sy=S/(MY1-MY0);
+  x.fillStyle='#fbfaf7';x.beginPath();{const[cx,cy]=toC(-.08,.25);x.ellipse(cx,cy,3.15*sx,4.45*sy,0,0,7)}x.fill();
+  x.globalCompositeOperation='source-atop';const R=rngOf(3);for(let i=0;i<9000;i++){const v=225+R()*30|0;x.fillStyle=`rgba(${v},${v},${v-6},.35)`;x.fillRect(R()*S,R()*S,1.5,1.5)}
+  x.globalCompositeOperation='destination-out';
+  const hole=(gx,gy,rx,ry)=>{const[cx,cy]=toC(gx,gy);x.beginPath();x.ellipse(cx,cy,rx*sx,ry*sy,0,0,7);x.fill()};
+  hole(-1.88,1.45,.62,.3);hole(1.68,1.45,.62,.3);hole(-.6,-.72,.18,.12);hole(.5,-.72,.18,.12);hole(-.05,-1.62,.72,.28);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
+function makeMask(){
+  const g=new THREE.PlaneGeometry(MX1-MX0,MY1-MY0,90,120);g.translate((MX0+MX1)/2,(MY0+MY1)/2,0);
+  const a=g.attributes.position.array;for(let i=0;i<a.length;i+=3)a[i+2]=Math.max(-3,height(a[i],a[i+1]))+.03;
+  const base=Float32Array.from(a);g.computeVertexNormals();
+  const mat=new THREE.MeshStandardMaterial({map:maskTex,transparent:true,alphaTest:.02,opacity:0,roughness:.45,side:THREE.DoubleSide,emissive:new THREE.Color('#ffffff'),emissiveIntensity:.18});
+  const m=new THREE.Mesh(g,mat);m.renderOrder=20;world.add(m);
+  mask={mesh:m,base,phase:'on',t:0,peelY:MY1};
+  setHint('面膜敷上啦，闭眼放松一下……');tone('sine',520,660,.4,.15);
+}
+function removeMask(){world.remove(mask.mesh);mask.mesh.geometry.dispose();mask.mesh.material.dispose();mask=null}
+function clearAllSkin(){
+  for(const p of pores){if(!p.st){p.st=1;popped++}p.e=0;p.hole=0;p.red=0;p.soft=0;updatePlug(p)}
+  for(const f of flies)if(f.lie)f.wiped=true;
+  discInst.count=capInst.count=0;cleanSkin=true;skinMat.bumpScale=.45;
+  for(const c of[warmX,redX,smearX])c.clearRect(0,0,OV,OV);for(const sm of smears)sm.v=0;ovDirty=true;
+  updHud();
+}
+function updMask(dt){
+  if(!mask)return;mask.t+=dt;const m=mask.mesh;
+  if(mask.phase==='on'){m.material.opacity=Math.min(.97,mask.t/.8);
+    const left=Math.ceil(4-mask.t);if(mask.t<4){if(tool==='mask')setHint(`面膜正在吸收……${left}`)}
+    else{mask.phase='ready';clearAllSkin();setHint('好啦，点一下慢慢揭下面膜');tone('sine',660,880,.3,.15)}}
+  else if(mask.phase==='peel'){
+    mask.peelY-=dt*5;const a=m.geometry.attributes.position.array,b=mask.base,py=mask.peelY;
+    for(let i=0;i<a.length;i+=3){const d=b[i+1]-py;
+      if(d<=0){a[i+1]=b[i+1];a[i+2]=b[i+2]}else{const r=.14*(1+.06*d/.14),an=d/r,z0=Math.max(-3,height(b[i],py))+.03;a[i+1]=py+r*Math.sin(an);a[i+2]=z0+r*(1-Math.cos(an))}}
+    m.geometry.attributes.position.needsUpdate=true;m.geometry.computeVertexNormals();
+    skinMat.clearcoat=lerp(skinMat.clearcoat,.45,dt*2);skinMat.emissiveIntensity=lerp(skinMat.emissiveIntensity,.07,dt*2);
+    if(py<MY0+.3){m.material.opacity-=dt*3;if(m.material.opacity<=0){removeMask();setHint('皮肤干干净净、水润透亮～');if(!finished)setTimeout(()=>{if(!finished)finishLevel()},700)}}}
+}
+
 /* ---------- input ---------- */
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 let act=null;           // current tool action
@@ -527,6 +623,12 @@ function down(cx,cy){
     if(strip.phase==='ready'){strip.phase='peel';strip.lastX=null;act={t:'strip'};if(lp)peelTo(lp.x);return}
     setHint('鼻贴还没干，再等一下');return;
   }
+  if(tool==='mask'){
+    if(!mask){if(lp){if(strip)removeStrip();makeMask()}return}
+    if(mask.phase==='ready'){mask.phase='peel';click(.4,500);loopVol(rubGain,.25);setTimeout(()=>loopVol(rubGain,0),1300);return}
+    return;
+  }
+  if(mask){setHint('面膜还敷着呢，选「面膜」揭下来');return}
   if(!lp)return;
   if(strip&&lp.x>strip.peelX&&lp.x>SX0-.05&&lp.x<SX1+.05&&lp.y>SY0-.05&&lp.y<SY1+.05&&tool!=='wipe'){setHint('鼻贴还贴着呢，先选「鼻贴」把它撕掉');return}
   if(tool==='loop'){
@@ -629,7 +731,7 @@ canvas.addEventListener('wheel',ev=>{ev.preventDefault();const old=tZoom;tZoom=c
   // zoom toward the cursor
   const k=2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.userData.dist/innerHeight;const mx=(ev.clientX-innerWidth/2)*k,my=(innerHeight/2-ev.clientY)*k;
   panX+=mx*(1/old-1/tZoom);panY+=my*(1/old-1/tZoom)},{passive:false});
-addEventListener('keydown',e=>{const n=+e.key;if(n>=1&&n<=8)setTool(TOOLS[n-1][0])});
+addEventListener('keydown',e=>{const n=+e.key;if(n>=1&&n<=TOOLS.length)setTool(TOOLS[n-1][0])});
 const VIEWS=[[0,.04],[.3,.06],[-.45,.1],[.55,.12],[0,.3],[0,-.15]];let viewI=0;
 $('viewBtn').onclick=()=>{viewI=(viewI+1)%VIEWS.length;[tYaw,tPitch]=VIEWS[viewI]};
 
@@ -651,7 +753,7 @@ let steamI=0;
 const ringArc=$('ringArc'),ringEl=$('ring');
 let last=performance.now();
 function frame(now){
-  const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
+  const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;updMask(dt);
   update(dt);
   yaw=lerp(yaw,tYaw,.12);pitch=lerp(pitch,tPitch,.12);world.rotation.set(pitch,yaw,0);
   zoom=lerp(zoom,tZoom,.18);const d=camera.userData.dist/zoom,sx=shakeT>0?(Math.random()-.5)*.05*shakeT/.3:0;
@@ -683,9 +785,9 @@ function update(dt){
     }}else if(a.t==='suction'){
       a.spd=(a.spd||0)*Math.exp(-dt*6);const still=1-clamp(a.spd*6,0,.85);
       pressure+=a.hold?.4*dt*still-(1-still)*.25*dt:-1.5*dt;pressure=Math.max(a.hold?.35:0,pressure);const lp=a.lp,s=clamp(pressure,0,1);
-      forVerts(lp.x,lp.y,.3,(k,d)=>addD(k,s*.2*sq(1-sq(d/.3))));
-      for(const p of pores){if(p.st||underStrip(p))continue;const d=Math.hypot(p.P.x-lp.x,p.P.y-lp.y);if(d>.3)continue;
-        p.e+=dt*s*.32*(.6+p.soft)*(p.L<.2?1.4:.7)*(1-d/.42);p.dirty=true;if(p.e>=p.L)popPore(p,'suction')}
+      forVerts(lp.x,lp.y,.34,(k,d)=>addD(k,s*.28*sq(1-sq(d/.34))));
+      for(const p of pores){if(p.st||underStrip(p))continue;const d=Math.hypot(p.P.x-lp.x,p.P.y-lp.y);if(d>.36)continue;
+        p.e+=dt*s*.7*(.7+p.soft)*(p.L<.2?1.4:.8)*(1-d/.5);p.dirty=true;if(p.e>=p.L)popPore(p,'suction')}
       pressure=Math.min(pressure,.95);
       blob(redX,lp.x,lp.y,.28,'240,130,120',.012*s);
       if(!a.hold&&pressure<=0)act=null;
