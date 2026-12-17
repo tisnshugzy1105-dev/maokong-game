@@ -82,3 +82,7 @@ a.icon-btn{text-decoration:none}
 .game .soon{position:absolute;top:10px;right:10px;font-size:11px;background:var(--ink);color:#fff;border-radius:999px;padding:2px 8px}
 .game:focus-visible{outline:3px solid var(--mint-dark);outline-offset:2px}
 @media (max-width:430px){.brand h1{font-size:19px}.brand small{display:none}.icon-btn{width:36px;height:36px}.lvl{font-size:12px;padding:5px 8px}}
+
+.cnt{margin-top:12px;background:#fff;border-radius:16px;padding:12px 14px}.cntTop{font-size:15px;text-align:center}.cntTop b{font-size:22px;color:var(--mint-dark,#3d8f74)}
+#cntRange{width:100%;margin:10px 0 8px;accent-color:#4FB08F}
+.cntChips{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.cntChips .lv{aspect-ratio:auto;padding:8px 0;font-size:13px;background:#f6efe9}.cntChips .lv.cur{background:var(--mint,#4FB08F);color:#fff}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>毛孔清清 · 解压合集</title>
-<meta name="claude:search" content="一款原创的 3D 解压小游戏：立体鼻头上布满油脂粒和黑头，用热毛巾、粉刺针、刮板、吸头、镊子、鼻贴、湿巾和冰棉片八件工具把它们清理干净，皮肤会凹陷、鼓起、泛红。双指拖动转动鼻子。暖肤色写实质感，带合成音效和关卡星级。">
+<meta name="claude:search" content="一款原创的 3D 解压小游戏：整张 3D 脸上布满油脂粒和黑头，用热毛巾、粉刺针、刮板、吸头、镊子、鼻贴、湿巾和冰棉片八件工具把它们清理干净，皮肤会凹陷、鼓起、泛红。双指放大移动。暖肤色写实质感，可自选黑头数量。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="three.module.min.js">
@@ -52,8 +52,8 @@ setTimeout(function(){if(!window.__mkReady)__showErr('3D 文件 40 秒还没下�
       <li>镊子夹住冒头的油脂，往外拉（太快会断）</li>
       <li>湿巾擦掉残留，冰棉片让毛孔收小、退红</li>
     </ol>
-    <p>压太狠会泛红扣星。双指拖动或点右上角箭头换角度。</p>
-    <div class="levels" id="levels"></div>
+    <p>双指捏合放大、双指拖动移动脸；电脑上用滚轮放大。压太狠会泛红扣星。</p>
+    <div class="cnt"><div class="cntTop">黑头数量 <b id="cntVal">1000</b> 颗</div><input type="range" id="cntRange" min="100" max="3000" step="100" value="1000"><div class="cntChips" id="cntChips"></div></div>
     <div class="btns"><button class="btn" id="goBtn" disabled style="opacity:.55">加载中…</button></div>
   </div>
 </div>
@@ -71,7 +71,7 @@ setTimeout(function(){if(!window.__mkReady)__showErr('3D 文件 40 秒还没下�
     </div>
     <div class="btns">
       <button class="btn ghost" id="againBtn">再来一次</button>
-      <button class="btn" id="nextBtn">下一关</button>
+      <button class="btn" id="nextBtn">换个鼻子</button>
     </div>
   </div>
 </div>
@@ -90,7 +90,7 @@ function rngOf(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(
 
 /* ---------- save ---------- */
 const KEY='maokong3d-v2';
-let save={unlocked:1,stars:{},muted:false};
+let save={unlocked:1,stars:{},muted:false,count:1000};
 try{Object.assign(save,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
 
@@ -107,46 +107,65 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
 const scene=new THREE.Scene();
 const BG=new THREE.Color('#EFD3C0');
-scene.background=BG;
+scene.background=new THREE.Color('#E8DCD0');
 const pmrem=new THREE.PMREMGenerator(renderer);
 scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;
 const camera=new THREE.PerspectiveCamera(30,1,.1,60);
-const TARGET=new THREE.Vector3(0,.4,.5);
+const TARGET=new THREE.Vector3(0,.4,.5),FACE_C=new THREE.Vector3(0,.5,0);let zoom=1,tZoom=1,panX=0,panY=0;
 scene.add(new THREE.HemisphereLight(0xfff1e8,0xc08a78,.8));
 const key=new THREE.DirectionalLight(0xfff0e0,2.1);
 key.position.set(-2.5,3.5,6);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
-Object.assign(key.shadow.camera,{left:-2.2,right:2.2,top:2.6,bottom:-2.2,near:1,far:16});
+Object.assign(key.shadow.camera,{left:-6,right:6,top:7.5,bottom:-6.5,near:1,far:20});key.shadow.mapSize.set(2048,2048);
 key.shadow.bias=-.0006;key.shadow.normalBias=.02;scene.add(key);
 const rim=new THREE.DirectionalLight(0xffd6c8,.9);rim.position.set(3,-1,2);scene.add(rim);
 const world=new THREE.Group();scene.add(world);
 
 /* ---------- nose surface ---------- */
 function smax(arr,k){let m=-1e9;for(const v of arr)if(v>m)m=v;let s=0;for(const v of arr)s+=Math.exp(k*(v-m));return m+Math.log(s)/k}
+const E=(x,y,cx,cy,rx,ry)=>Math.exp(-(sq((x-cx)/rx)+sq((y-cy)/ry)));
+function headQ(x,y){return sq(x/4.5)+sq((y-.7)/6.1)}
+function segD(px,py,ax,ay,bx,by){const vx=bx-ax,vy=by-ay,t=clamp(((px-ax)*vx+(py-ay)*vy)/(vx*vx+vy*vy),0,1);return Math.hypot(px-ax-vx*t,py-ay-vy*t)}
+function faceBase(x,y){
+  const ax=Math.abs(x),q=headQ(x,y);
+  let h=q<1?2.7*Math.sqrt(1-q)-2.4:-2.4-Math.min(1.5,(q-1)*3);
+  h+=.35*E(ax,y,2.3,.5,1.1,1.0);                      // cheeks
+  h+=-.6*E(ax,y,1.6,2.35,.85,.55)+.4*E(ax,y,1.6,2.3,.62,.36); // eye socket + closed lid
+  h+=.22*E(ax,y,1.55,3.05,1.1,.3);                    // brow ridge
+  h+=-.2*E(ax,y,3.6,2.6,.6,1.2);                      // temples
+  h+=.25*E(x,y,0,-1.6,1.3,.8);                        // muzzle
+  h+=.2*E(x,y,0,-1.53,.85,.15)+.22*E(x,y,0,-1.95,.75,.19)-.13*E(x,y,0,-1.73,.95,.05); // lips
+  h+=-.06*E(x,y,0,-1.05,.1,.25);                      // philtrum
+  h+=.3*E(x,y,0,-3.4,.9,.55)-.1*E(x,y,0,-2.5,.6,.15); // chin
+  h+=-.1*Math.exp(-sq(segD(ax,y,1.05,-.45,1.65,-2.1)/.13)); // nasolabial fold
+  return h}
 function height(x,y){
   const ax=Math.abs(x),t=clamp(y/3.2,0,1);
   const hb=lerp(1.22,.5,t),wb=lerp(.4,.56,t);
-  const bridge=hb*Math.exp(-sq(x/wb))*(y>0?1:Math.exp(-sq(y/.5)));
+  const bridge=hb*Math.exp(-sq(x/wb))*(y>0?(y<3.2?1:Math.exp(-sq((y-3.2)/.6))):Math.exp(-sq(y/.5)));
   const bulb=1.52*Math.exp(-(sq(x/.7)+sq((y+.05)/.6)));
   const ala=.82*Math.exp(-(sq((ax-.88)/.4)+sq((y+.32)/.34)));
-  const cheek=.3*Math.exp(-(sq((ax-2.1)/1.1)+sq((y+.1)/1.5)));
-  const lip=-.12*Math.exp(-(sq(x/.5)+sq((y+1.25)/.3)));
-  return smax([bridge,bulb,ala,cheek,0],7)+lip;
+  return smax([bridge,bulb,ala,faceBase(x,y)],7);
 }
 function normalAt(x,y){const e=.004;const hx=(height(x+e,y)-height(x-e,y))/(2*e),hy=(height(x,y+e)-height(x,y-e))/(2*e);return new THREE.Vector3(-hx,-hy,1).normalize()}
 
-const SEGX=210,SEGY=205,SW=8.6,SH=8.4,Y0=-2.9,RW=SEGX+1;
+const SEGX=320,SEGY=414,SW=11.6,SH=15,Y0=-6.8,RW=SEGX+1;
 const geo=new THREE.PlaneGeometry(SW,SH,SEGX,SEGY);
 geo.translate(0,Y0+SH/2,0);
 const pos=geo.attributes.position,NV=pos.count;
 for(let i=0;i<NV;i++)pos.setZ(i,height(pos.getX(i),pos.getY(i)));
 geo.computeVertexNormals();
 const basePos=Float32Array.from(pos.array),baseNor=Float32Array.from(geo.attributes.normal.array),nrm=geo.attributes.normal.array;
-{const SKIN=new THREE.Color('#E8B496'),TIPC=new THREE.Color('#E79C86'),NOST=new THREE.Color('#5A261E'),CHEEK=new THREE.Color('#EFA49A');
+{const SKIN=new THREE.Color('#E8B496'),TIPC=new THREE.Color('#E79C86'),NOST=new THREE.Color('#5A261E'),CHEEK=new THREE.Color('#EFA49A'),LIP=new THREE.Color('#C9756C'),BROW=new THREE.Color('#5b4032'),LASH=new THREE.Color('#3b2620'),LID=new THREE.Color('#d9a08a');
  const col=new Float32Array(NV*3),c=new THREE.Color();
  for(let i=0;i<NV;i++){const x=pos.getX(i),y=pos.getY(i),ax=Math.abs(x);
   c.copy(SKIN);c.lerp(TIPC,.4*Math.exp(-(sq(x/.6)+sq((y+.05)/.5))));
-  c.lerp(CHEEK,.45*Math.exp(-(sq((ax-1.9)/.6)+sq((y+.2)/.6))));
+  c.lerp(CHEEK,.4*E(ax,y,2.2,.2,.8,.7));
+  c.lerp(LID,.5*E(ax,y,1.6,2.45,.6,.3));
+  c.lerp(LIP,clamp(1.3*(E(x,y,0,-1.55,.78,.13)+E(x,y,0,-1.93,.7,.17)),0,.85));
+  const bw=E(ax,y,1.55+.0*ax,3.15-.12*sq(ax-1.4),.75,.11)*(ax>.55?1:0)*(.75+.25*Math.sin(x*60+y*20));c.lerp(BROW,clamp(bw*1.2,0,.85));
+  if(ax>.95&&ax<2.25){const ly=2.08+.14*sq((ax-1.6)/.62);c.lerp(LASH,.85*Math.exp(-sq((y-ly)/.05)))}
   c.lerp(NOST,clamp(1.1*Math.exp(-(sq((ax-.36)/.17)+sq((y+.62)/.075))),0,.92));
+  const q=headQ(x,y);if(q>.8)c.lerp(BG,clamp((q-.8)/.22,0,1));
   col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b}
  geo.setAttribute('color',new THREE.BufferAttribute(col,3))}
 function forVerts(x,y,rad,cb){
@@ -156,7 +175,7 @@ function forVerts(x,y,rad,cb){
 }
 
 /* ---------- paint layers (warmth, redness, smears) ---------- */
-const OV=512;
+const OV=1024;
 const mkC=()=>{const c=document.createElement('canvas');c.width=c.height=OV;return c};
 const ovC=mkC(),warmC=mkC(),redC=mkC(),smearC=mkC();
 const ovX=ovC.getContext('2d'),warmX=warmC.getContext('2d'),redX=redC.getContext('2d'),smearX=smearC.getContext('2d');
@@ -179,7 +198,7 @@ function skinBump(){
   c.fillStyle='#808080';c.fillRect(0,0,s,s);const R=rngOf(5);
   for(let i=0;i<9000;i++){const v=110+R()*40|0;c.fillStyle=`rgba(${v},${v},${v},.35)`;c.fillRect(R()*s,R()*s,2,2)}
   for(let i=0;i<700;i++){c.fillStyle='rgba(40,40,40,.55)';c.beginPath();c.arc(R()*s,R()*s,.8+R()*1.1,0,7);c.fill()}
-  const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(9,9);return t;
+  const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(13,16);return t;
 }
 const skinMat=new THREE.MeshPhysicalMaterial({vertexColors:true,map:ovTex,roughness:.48,clearcoat:.3,clearcoatRoughness:.35,
   sheen:.6,sheenColor:new THREE.Color('#ffc4b0'),sheenRoughness:.55,bumpMap:skinBump(),bumpScale:.9,envMapIntensity:.55});
@@ -207,7 +226,7 @@ function flushDisp(){
 }
 
 /* ---------- pores (instanced) ---------- */
-const MAXP=340;
+const MAXP=3000;
 const discGeo=new THREE.CircleGeometry(1,16),capGeo=new THREE.SphereGeometry(1,14,10);
 const discInst=new THREE.InstancedMesh(discGeo,new THREE.MeshStandardMaterial({roughness:.5}),MAXP);
 const capInst=new THREE.InstancedMesh(capGeo,new THREE.MeshPhysicalMaterial({roughness:.3,clearcoat:.8}),MAXP);
@@ -222,39 +241,44 @@ const MM=8;
 let level=0,pores=[],flies=[],smears=[],done=false,finished=false;
 let popped=0,redCount=0,longest=0,combo=0,comboT=0,time=0,shine=-1;
 
-function buildLevel(i){
+function buildLevel(i){const N=clamp(+save.count||1000,100,MAXP);
   for(const p of pores){if(p.mesh){world.remove(p.mesh);p.mesh.geometry.dispose();world.remove(p.tipM)}}
   for(const f of flies)world.remove(f.mesh);
   if(strip)removeStrip();
-  level=i;const R=rngOf(4242+i*7919);const N=LEVELS[i]||Math.min(MAXP,330);
+  level=i;const R=rngOf(Math.random()*1e9|0);
+  const md=.075*Math.min(1,Math.sqrt(900/N)),rs=clamp(Math.sqrt(900/N)*1.1,.6,1),GC=md,grid=new Map(),gk=(a,b)=>a+','+b;
   pores=[];flies=[];smears=[];done=false;finished=false;popped=0;redCount=0;longest=0;combo=0;shine=-1;
   let tries=0;
-  while(pores.length<N&&tries<40000){tries++;
-    const x=lerp(-1.5,1.5,R()),y=lerp(-.48,2.7,R());
-    const h=height(x,y);if(h<.42)continue;
-    const n=normalAt(x,y);if(n.z<.42)continue;
+  while(pores.length<N&&tries<Math.max(40000,N*160)){tries++;
+    const x=lerp(-3.9,3.9,R()),y=lerp(-4.3,5.6,R()),ax=Math.abs(x);
+    if(headQ(x,y)>.78)continue;
+    if(E(ax,y,1.6,2.3,.95,.62)>.3||E(ax,y,1.55,3.12,.8,.17)>.35)continue;
+    if(E(x,y,0,-1.74,.95,.36)>.3)continue;
+    const h=height(x,y);
+    const n=normalAt(x,y);if(n.z<.35)continue;
     if(y<-.28&&Math.abs(Math.abs(x)-.36)<.26)continue;
-    if(y>1.3&&Math.abs(x)>.4)continue;
     // denser on the tip and wings
-    const dens=Math.exp(-(sq(x/.8)+sq((y+.1)/.7)))+.8*Math.exp(-(sq((Math.abs(x)-.85)/.4)+sq((y+.3)/.35)))+.25;
+    const dens=E(x,y,0,.6,.75,1.9)+.9*E(ax,y,.85,-.3,.45,.4)+.55*E(x,y,0,4.3,1.6,1.1)+.5*E(ax,y,1.5,-.1,.9,.9)+.45*E(x,y,0,-3.3,.9,.6)+.12;
     if(R()>dens)continue;
     const P=new THREE.Vector3(x,y,h);
-    if(pores.some(q=>Math.abs(q.P.x-x)<.075&&q.P.distanceTo(P)<.075))continue;
+    {const gx=Math.floor(x/GC),gy=Math.floor(y/GC);let hit=false;for(let a=-1;a<=1&&!hit;a++)for(let b=-1;b<=1&&!hit;b++){const c=grid.get(gk(gx+a,gy+b));if(c)for(const q of c)if(q.P.distanceTo(P)<md){hit=true;break}}
+     if(hit)continue;}
     const roll=R();
     const L=pores.length<2?.55+R()*.3:roll<.82?.04+R()*.1:roll<.96?.15+R()*.22:.42+R()*.5;
     let tan=new THREE.Vector3().crossVectors(n,new THREE.Vector3(0,0,1));
     if(tan.lengthSq()<1e-4)tan.set(1,0,0);tan.normalize();if(R()<.5)tan.negate();
     const yellow=R();
     pores.push({i:pores.length,P,n,L,e:0,st:0,red:0,soft:0,hole:1,press:0,cd:0,tan,curl:.2+R()*.9,
-      r:.011+L*.03,ph:R()*6,q:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),n),
+      r:(.011+L*.03)*rs,ph:R()*6,q:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),n),
       body:new THREE.Color().setHSL(.11+yellow*.04,.55+yellow*.25,.72+yellow*.12),dark:L>.2||R()<.3,mesh:null,builtE:-1,dirty:true});
+    {const q=pores[pores.length-1],k=gk(Math.floor(x/GC),Math.floor(y/GC));(grid.get(k)||grid.set(k,[]).get(k)).push(q)}
   }
   discInst.count=capInst.count=pores.length;
   for(const p of pores)setInst(p);
   discInst.instanceMatrix.needsUpdate=capInst.instanceMatrix.needsUpdate=true;
   if(discInst.instanceColor)discInst.instanceColor.needsUpdate=true;if(capInst.instanceColor)capInst.instanceColor.needsUpdate=true;
   for(const c of[warmX,redX,smearX])c.clearRect(0,0,OV,OV);ovDirty=true;
-  $('lvlLabel').textContent=`第 ${i+1} 关`;$('doneBtn').hidden=true;
+  $('lvlLabel').textContent=`${pores.length} 颗`;$('doneBtn').hidden=true;
   setTool('towel');setHint('先用热毛巾来回敷一敷，毛孔变软更好清');updHud();
 }
 function setInst(p){
@@ -376,7 +400,7 @@ function finishLevel(){
   const tight=pores.length?Math.round(100*(1-pores.reduce((a,p)=>a+(p.st?(p.hole-.15)/.85:1),0)/pores.length)):0;
   const dirty=smears.filter(s=>s.v>.2).length;
   let st=redCount===0?3:redCount<=2?2:1;if(left>0)st=Math.min(st,2);if(tight<40||dirty>10)st=Math.max(1,st-1);
-  save.stars[level]=Math.max(save.stars[level]||0,st);save.unlocked=Math.max(save.unlocked,level+2);store();
+  
   $('rTitle').textContent=st===3?'清爽！':st===2?'还不错':'下手轻点～';
   $('rStars').innerHTML='★'.repeat(st)+`<span class="off">${'★'.repeat(3-st)}</span>`;
   $('rLine').textContent=st===3?'一点没红，收尾也到位，手法老练。':tight<40?'收尾时多用冰棉片敷一敷，毛孔会收小。':dirty>10?'残留有点多，用湿巾擦一擦更干净。':'泛红会扣星，先热敷、别压太狠。';
@@ -555,12 +579,17 @@ function pdown(ev){
   if(pointers.size>=2||ev.button===2){up();if(act&&act.t==='loop')act.hold=false;startRot();return}
   down(ev.clientX,ev.clientY-(ev.pointerType==='touch'?Math.min(80,innerHeight*.09):0));
 }
-function startRot(){const c=centroid();rot={x:c.x,y:c.y,yaw:tYaw,pitch:tPitch}}
+function spread(){const a=[...pointers.values()];return a.length<2?0:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
+function startRot(){const c=centroid();rot={x:c.x,y:c.y,yaw:tYaw,pitch:tPitch,z:tZoom,sp:spread(),px:panX,py:panY,mouse:pointers.size<2}}
 function centroid(){let x=0,y=0;for(const p of pointers.values()){x+=p.x;y+=p.y}return{x:x/pointers.size,y:y/pointers.size}}
 function pmove(ev){
   if(!pointers.has(ev.pointerId))return;
   pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
-  if(rot){const c=centroid();tYaw=clamp(rot.yaw+(c.x-rot.x)/innerWidth*2,-.7,.7);tPitch=clamp(rot.pitch+(c.y-rot.y)/innerHeight*1.4,-.4,.35);return}
+  if(rot){const c=centroid();
+    if(rot.mouse){tYaw=clamp(rot.yaw+(c.x-rot.x)/innerWidth*2,-.7,.7);tPitch=clamp(rot.pitch+(c.y-rot.y)/innerHeight*1.4,-.4,.35);return}
+    const sp=spread();if(rot.sp>20&&sp>0)tZoom=clamp(rot.z*sp/rot.sp,1,4.5);
+    const k=2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.userData.dist/zoom/innerHeight;
+    panX=rot.px-(c.x-rot.x)*k;panY=rot.py+(c.y-rot.y)*k;return}
   move(ev.clientX,ev.clientY-(ev.pointerType==='touch'?Math.min(80,innerHeight*.09):0));
 }
 function pup(ev){pointers.delete(ev.pointerId);if(rot){if(pointers.size===0)rot=null;return}up()}
@@ -569,6 +598,10 @@ addEventListener('pointerup',pup);addEventListener('pointercancel',pup);
 canvas.addEventListener('touchstart',ev=>ev.preventDefault(),{passive:false});
 canvas.addEventListener('touchmove',ev=>ev.preventDefault(),{passive:false});
 canvas.addEventListener('contextmenu',ev=>ev.preventDefault());
+canvas.addEventListener('wheel',ev=>{ev.preventDefault();const old=tZoom;tZoom=clamp(tZoom*Math.exp(-ev.deltaY*.0015),1,4.5);
+  // zoom toward the cursor
+  const k=2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.userData.dist/innerHeight;const mx=(ev.clientX-innerWidth/2)*k,my=(innerHeight/2-ev.clientY)*k;
+  panX+=mx*(1/old-1/tZoom);panY+=my*(1/old-1/tZoom)},{passive:false});
 addEventListener('keydown',e=>{const n=+e.key;if(n>=1&&n<=8)setTool(TOOLS[n-1][0])});
 const VIEWS=[[.3,.06],[-.45,.1],[.55,.12],[0,.3],[0,-.15]];let viewI=0;
 $('viewBtn').onclick=()=>{viewI=(viewI+1)%VIEWS.length;[tYaw,tPitch]=VIEWS[viewI]};
@@ -577,8 +610,8 @@ $('viewBtn').onclick=()=>{viewI=(viewI+1)%VIEWS.length;[tYaw,tPitch]=VIEWS[viewI
 function resize(){
   const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
   const th=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-  const dist=Math.max(1.75/th,1.45/(th*camera.aspect));
-  camera.userData.dist=dist;scene.fog.near=dist-.5;scene.fog.far=dist+4.5;camera.updateProjectionMatrix();
+  const dist=Math.max(6.1/th,4.4/(th*camera.aspect));
+  camera.userData.dist=dist;camera.updateProjectionMatrix();
 }
 addEventListener('resize',resize);
 
@@ -594,8 +627,10 @@ function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
   update(dt);
   yaw=lerp(yaw,tYaw,.12);pitch=lerp(pitch,tPitch,.12);world.rotation.set(pitch,yaw,0);
-  const d=camera.userData.dist,sx=shakeT>0?(Math.random()-.5)*.05*shakeT/.3:0;
-  camera.position.set(TARGET.x+sx,TARGET.y-d*.3,TARGET.z+d*.954);camera.lookAt(TARGET.x+sx,TARGET.y,TARGET.z);
+  zoom=lerp(zoom,tZoom,.18);const d=camera.userData.dist/zoom,sx=shakeT>0?(Math.random()-.5)*.05*shakeT/.3:0;
+  const lim=(1-1/zoom);panX=clamp(panX,-4*lim,4*lim);panY=clamp(panY,-5.5*lim,5*lim);
+  const tx=FACE_C.x+panX+sx,ty=FACE_C.y+panY,tz=.4;scene.fog.near=d-.5;scene.fog.far=d+8;
+  camera.position.set(tx,ty-d*.12,tz+d*.993);camera.lookAt(tx,ty,tz);
   renderer.render(scene,camera);requestAnimationFrame(frame);
 }
 function showTool(name,lp,press){
@@ -697,23 +732,23 @@ function update(dt){
 
 /* ---------- menus ---------- */
 function renderLevels(){
-  const box=$('levels');box.innerHTML='';const n=Math.max(8,save.unlocked);
-  for(let i=0;i<n;i++){const b=document.createElement('button');b.className='lv'+(i===level?' cur':'');
-    b.disabled=i>=save.unlocked;const st=save.stars[i]||0;b.innerHTML=`${i+1}<small>${'★'.repeat(st)}</small>`;
-    b.onclick=()=>{$('menuBox').hidden=true;initAudio();buildLevel(i)};box.appendChild(b)}
-  $('goBtn').textContent=save.unlocked>1?`继续 第 ${save.unlocked} 关`:'开始';
+  const v=clamp(+save.count||1000,100,MAXP);$('cntRange').value=v;$('cntVal').textContent=v;
+  $('cntChips').innerHTML=[300,600,1000,1500,2000,3000].map(n=>`<button class="lv${n===v?' cur':''}" data-n="${n}">${n}</button>`).join('');
 }
-{const g=$('goBtn');g.disabled=false;g.style.opacity='';if(g.textContent.includes('加载'))g.textContent='开始';window.__mkReady=1;}
-$('goBtn').onclick=()=>{$('menuBox').hidden=true;initAudio();buildLevel(save.unlocked-1)};
+function setCount(n){save.count=n;store();renderLevels()}
+$('cntRange').addEventListener('input',e=>setCount(+e.target.value));
+$('cntChips').addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(b)setCount(+b.dataset.n)});
+{const g=$('goBtn');g.disabled=false;g.style.opacity='';g.textContent='开始';window.__mkReady=1;}
+$('goBtn').onclick=()=>{$('menuBox').hidden=true;initAudio();buildLevel(0)};
 $('menuBtn').onclick=()=>{renderLevels();$('menuBox').hidden=false};
 $('menuBox').addEventListener('click',e=>{if(e.target.id==='menuBox')$('menuBox').hidden=true});
 $('againBtn').onclick=()=>{$('resultBox').hidden=true;buildLevel(level)};
-$('nextBtn').onclick=()=>{$('resultBox').hidden=true;buildLevel(level+1)};
+$('nextBtn').onclick=()=>{$('resultBox').hidden=true;buildLevel(0)};
 $('doneBtn').onclick=()=>finishLevel();
 function soundIcon(){$('soundIcon').innerHTML=save.muted?'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/>':'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>'}
 $('soundBtn').onclick=()=>{save.muted=!save.muted;store();soundIcon();initAudio();if(master)master.gain.value=save.muted?0:.9};
 
-soundIcon();resize();buildLevel(Math.max(0,save.unlocked-1));renderLevels();
+soundIcon();resize();buildLevel(0);renderLevels();
 requestAnimationFrame(frame);
 }
 </script>
