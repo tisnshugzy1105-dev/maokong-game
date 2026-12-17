@@ -197,7 +197,7 @@ function skinBump(){
   const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(9,11);t.anisotropy=4;return t;
 }
 const skinMat=new THREE.MeshPhysicalMaterial({vertexColors:true,map:ovTex,roughness:1,roughnessMap:roughTex,clearcoat:.12,clearcoatRoughness:.5,
-  sheen:.7,sheenColor:new THREE.Color('#ffb9a3'),sheenRoughness:.5,bumpMap:skinBump(),bumpScale:.7,envMapIntensity:.5,specularIntensity:.6});
+  sheen:.7,sheenColor:new THREE.Color('#ffb9a3'),sheenRoughness:.5,bumpMap:skinBump(),bumpScale:1.1,envMapIntensity:.5,specularIntensity:.6});
 const nose=new THREE.Mesh(geo,skinMat);nose.receiveShadow=true;world.add(nose);
 scene.fog=new THREE.Fog(scene.background.clone(),1,2);
 
@@ -227,10 +227,10 @@ const discGeo=new THREE.CircleGeometry(1,16),capGeo=new THREE.SphereGeometry(1,1
 const poreAlpha=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);
   g.addColorStop(0,'#fff');g.addColorStop(.45,'#fff');g.addColorStop(.7,'#777');g.addColorStop(1,'#000');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
 const discInst=new THREE.InstancedMesh(discGeo,new THREE.MeshStandardMaterial({roughness:.6,alphaMap:poreAlpha,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),MAXP);
-const capInst=new THREE.InstancedMesh(capGeo,new THREE.MeshPhysicalMaterial({roughness:.42,clearcoat:.35,clearcoatRoughness:.3,sheen:.4,sheenColor:new THREE.Color('#fff0c8')}),MAXP);
+const capInst=new THREE.InstancedMesh(capGeo,new THREE.MeshPhysicalMaterial({roughness:.55,clearcoat:.2,clearcoatRoughness:.45,sheen:.3,sheenColor:new THREE.Color('#ffe9c0'),envMapIntensity:.5}),MAXP);
 capInst.castShadow=true;world.add(discInst,capInst);
-const PORE_DARK=new THREE.Color('#3b2419'),PORE_OPEN=new THREE.Color('#8c5a45'),HOLE=new THREE.Color('#A8584A');
-const plugMat=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.4,clearcoat:.4,clearcoatRoughness:.25,sheen:.6,sheenColor:new THREE.Color('#fff4d6'),envMapIntensity:.8});
+const PORE_DARK=new THREE.Color('#4a2c20'),PORE_OPEN=new THREE.Color('#9a6650'),HOLE=new THREE.Color('#A8584A');
+const plugMat=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.38,clearcoat:.55,clearcoatRoughness:.2,sheen:.8,sheenColor:new THREE.Color('#fff6dc'),sheenRoughness:.4,emissive:new THREE.Color('#3a2a10'),emissiveIntensity:.18,envMapIntensity:.8});
 const tipMat=new THREE.MeshStandardMaterial({vertexColors:false,color:'#2E2118',roughness:.3});
 const m4=new THREE.Matrix4(),v3=new THREE.Vector3(),s3=new THREE.Vector3(),tmpC=new THREE.Color();
 
@@ -244,10 +244,10 @@ function buildLevel(i){const N=clamp(+save.count||1000,100,MAXP);
   for(const f of flies)world.remove(f.mesh);
   if(strip)removeStrip();
   level=i;const R=rngOf(Math.random()*1e9|0);
-  const md=.075*Math.min(1,Math.sqrt(900/N)),rs=clamp(Math.sqrt(900/N)*1.1,.6,1),GC=md,grid=new Map(),gk=(a,b)=>a+','+b;
+  const md=Math.max(.024,.052*Math.sqrt(1000/N)),rs=clamp(Math.sqrt(900/N)*1.1,.6,1),GC=md,grid=new Map(),gk=(a,b)=>a+','+b;
   pores=[];flies=[];smears=[];done=false;finished=false;popped=0;redCount=0;longest=0;combo=0;shine=-1;
   let tries=0;
-  while(pores.length<N&&tries<Math.max(40000,N*160)){tries++;
+  while(pores.length<N&&tries<Math.max(80000,N*300)){tries++;
     const x=lerp(-3.7,3.5,R()),y=lerp(-4.2,5.6,R()),ax=Math.abs(x);
     if(!inHead(x,y)||headQ(x,y)>.8)continue;
     if(E(x,y,-1.92,1.45,1.05,.5)>.3||E(x,y,1.71,1.45,1.05,.5)>.3)continue;
@@ -257,19 +257,19 @@ function buildLevel(i){const N=clamp(+save.count||1000,100,MAXP);
     const n=normalAt(x,y);if(n.z<.45)continue;
     if(E(ax,y,.62,-.7,.32,.2)>.3)continue;
     // denser on the tip and wings
-    const dens=E(x,y,-.05,.5,.75,1.5)+.9*E(ax,y,.8,-.35,.45,.4)+.55*E(x,y,0,4,2,1.3)+.45*E(ax,y,1.5,-.3,.9,.9)+.45*E(x,y,0,-3.1,.9,.6)+.12;
+    const dens=2.4*E(x,y,-.05,.45,.72,1.35)+2*E(ax,y,.8,-.35,.48,.42)+.6*E(x,y,0,3.9,1.5,.9)+.55*E(ax,y,1.25,-.45,.55,.55)+.35*E(x,y,0,-3.1,.8,.5)+.012;
     if(R()>dens)continue;
     const P=new THREE.Vector3(x,y,h);
     {const gx=Math.floor(x/GC),gy=Math.floor(y/GC);let hit=false;for(let a=-1;a<=1&&!hit;a++)for(let b=-1;b<=1&&!hit;b++){const c=grid.get(gk(gx+a,gy+b));if(c)for(const q of c)if(q.P.distanceTo(P)<md){hit=true;break}}
      if(hit)continue;}
     const roll=R();
-    const L=pores.length<2?.55+R()*.3:roll<.82?.04+R()*.1:roll<.96?.15+R()*.22:.42+R()*.5;
+    const L=pores.length<2?.55+R()*.3:roll<.75?.08+R()*.12:roll<.94?.2+R()*.25:.45+R()*.5;
     let tan=new THREE.Vector3().crossVectors(n,new THREE.Vector3(0,0,1));
     if(tan.lengthSq()<1e-4)tan.set(1,0,0);tan.normalize();if(R()<.5)tan.negate();
     const yellow=R();
     pores.push({i:pores.length,P,n,L,e:0,st:0,red:0,soft:0,hole:1,press:0,cd:0,tan,curl:.2+R()*.9,
       r:(.011+L*.03)*rs,ph:R()*6,q:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),n),
-      body:new THREE.Color().setHSL(.105+yellow*.03,.5+yellow*.2,.56+yellow*.1),dark:L>.2||R()<.3,mesh:null,builtE:-1,dirty:true});
+      body:new THREE.Color().setHSL(.115+yellow*.025,.6+yellow*.2,.6+yellow*.08),dark:L>.2||R()<.3,mesh:null,builtE:-1,dirty:true});
     {const q=pores[pores.length-1],k=gk(Math.floor(x/GC),Math.floor(y/GC));(grid.get(k)||grid.set(k,[]).get(k)).push(q)}
   }
   discInst.count=capInst.count=pores.length;
@@ -290,16 +290,16 @@ function setInst(p){
   // dome head (only while it has not come out far)
   if(p.st||p.e>=.03){m4.makeScale(0,0,0)}
   else{v3.copy(p.P).addScaledVector(p.n,lift+p.r*.12+p.e*.7+p.soft*p.r*.35);const hr=p.r*(.9+p.soft*.15);
-    m4.compose(v3,p.q,s3.set(hr,hr,hr*(.45+p.soft*.35+p.e*8)))}
+    m4.compose(v3,p.q,s3.set(hr,hr,hr*((p.dark?.22:.38)+p.soft*.3+p.e*8)))}
   capInst.setMatrixAt(p.i,m4);
-  capInst.setColorAt(p.i,p.dark?tmpC.set('#2a1d15').lerp(p.body,.08):tmpC.copy(p.body).multiplyScalar(.8).lerp(PORE_OPEN,.18));
+  capInst.setColorAt(p.i,p.dark?tmpC.set('#1f150f').lerp(p.body,.05):tmpC.copy(p.body).multiplyScalar(.85).lerp(PORE_OPEN,.35));
   p.dirty=false;
 }
 function flushInst(){discInst.instanceMatrix.needsUpdate=true;capInst.instanceMatrix.needsUpdate=true;
   if(discInst.instanceColor)discInst.instanceColor.needsUpdate=true;if(capInst.instanceColor)capInst.instanceColor.needsUpdate=true}
 
 /* ---------- plug meshes ---------- */
-const DOWN=new THREE.Vector3(0,-1,0),PLUG_MID=new THREE.Color('#8a6a40'),PLUG_TIP=new THREE.Color('#2a1d15');
+const DOWN=new THREE.Vector3(0,-1,0),PLUG_MID=new THREE.Color('#b4935c'),PLUG_TIP=new THREE.Color('#2a1d15');
 const _b=new THREE.Vector3();
 function plugCurve(p,e,wob){
   // the plug coils as it comes out: its heading turns faster and faster along its length
@@ -384,7 +384,7 @@ function popPore(p,how){
       const d=DOWN.clone().addScaledVector(p.n,-DOWN.dot(p.n)).addScaledVector(p.tan,.4*(Math.random()-.5));if(d.lengthSq()<1e-4)d.copy(p.tan);d.normalize();
       const ax=new THREE.Vector3().crossVectors(p.n,d).normalize();
       grp.position.addScaledVector(p.n,p.r*.6);
-      flies.push({mesh:grp,mat:m,lie:true,ax,angT:1.25+Math.random()*.2,t:0,base:p.P.clone(),delay:.45+Math.min(.5,len*.6)});
+      flies.push({mesh:grp,mat:m,lie:true,ax,angT:.18+Math.random()*.25,t:0,base:p.P.clone(),delay:.45+Math.min(.5,len*.6)});
       const lying=flies.filter(f=>f.lie&&!f.wiped);if(lying.length>80)lying[0].wiped=true;}
   }
   updatePlug(p);
@@ -683,9 +683,9 @@ function update(dt){
     }}else if(a.t==='suction'){
       a.spd=(a.spd||0)*Math.exp(-dt*6);const still=1-clamp(a.spd*6,0,.85);
       pressure+=a.hold?.4*dt*still-(1-still)*.25*dt:-1.5*dt;pressure=Math.max(a.hold?.35:0,pressure);const lp=a.lp,s=clamp(pressure,0,1);
-      forVerts(lp.x,lp.y,.3,(k,d)=>addD(k,s*.13*sq(1-sq(d/.3))));
-      for(const p of pores){if(p.st||underStrip(p))continue;const d=Math.hypot(p.P.x-lp.x,p.P.y-lp.y);if(d>.25)continue;
-        p.e+=dt*s*.09*(.5+p.soft)*(p.L<.2?1.6:.55)*(1-d/.3);p.dirty=true;if(p.e>=p.L)popPore(p,'suction')}
+      forVerts(lp.x,lp.y,.3,(k,d)=>addD(k,s*.2*sq(1-sq(d/.3))));
+      for(const p of pores){if(p.st||underStrip(p))continue;const d=Math.hypot(p.P.x-lp.x,p.P.y-lp.y);if(d>.3)continue;
+        p.e+=dt*s*.32*(.6+p.soft)*(p.L<.2?1.4:.7)*(1-d/.42);p.dirty=true;if(p.e>=p.L)popPore(p,'suction')}
       pressure=Math.min(pressure,.95);
       blob(redX,lp.x,lp.y,.28,'240,130,120',.012*s);
       if(!a.hold&&pressure<=0)act=null;
@@ -745,9 +745,10 @@ function update(dt){
   // smears fade from the list once wiped
   if(smears.length>200)smears=smears.filter(s=>s.v>0);
   // flying pieces
-  for(const f of flies){if(f.suck){f.t+=dt;const k=Math.min(1,f.t/.55),tgt=new THREE.Vector3();suckChamber.getWorldPosition(tgt);world.worldToLocal(tgt);
-      const mid=f.from.clone().lerp(tgt,.35);mid.z+=.15;const a=f.from.clone().lerp(mid,k),b=mid.clone().lerp(tgt,k);f.mesh.position.copy(a.lerp(b,k));
-      f.mesh.scale.setScalar(1-.2*k);f.mesh.rotation.z+=dt*6;
+  for(const f of flies){if(f.suck){f.t+=dt;const k=Math.min(1,f.t/1.15),tgt=new THREE.Vector3(),cupT=new THREE.Vector3();suckChamber.getWorldPosition(tgt);world.worldToLocal(tgt);
+      toolMeshes.suction.getWorldPosition(cupT);world.worldToLocal(cupT);cupT.z+=.3;
+      const e=k<.45?(k/.45):1,e2=k<.45?0:(k-.45)/.55;const P1=f.from.clone().lerp(cupT,e*e*(3-2*e));f.mesh.position.copy(e2>0?P1.lerp(tgt,e2*e2*(3-2*e2)):P1);
+      f.mesh.scale.setScalar(1-.2*e2);f.mesh.rotation.z+=dt*(2+8*e2);f.mesh.rotation.x=Math.sin(f.t*9)*.3;
       if(k>=1){suckChamber.attach(f.mesh);f.mesh.position.set((Math.random()-.5)*.14,(Math.random()-.5)*.7,(Math.random()-.5)*.14);f.mesh.quaternion.setFromEuler(new THREE.Euler(Math.random()*6,Math.random()*6,Math.random()*6));f.mesh.scale.setScalar(.8);
         f.stored=true;const st=suckChamber.children.filter(o=>o.userData.plug);f.mesh.userData.plug=1;if(st.length>90){suckChamber.remove(st[0])}}
       continue}
