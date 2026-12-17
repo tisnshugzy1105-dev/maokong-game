@@ -523,7 +523,7 @@ function pdown(ev){
   ev.preventDefault();try{canvas.setPointerCapture(ev.pointerId)}catch(e){}
   pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
   if(pointers.size>=2||ev.button===2){up();if(act&&act.t==='loop')act.hold=false;startRot();return}
-  down(ev.clientX,ev.clientY);
+  down(ev.clientX,ev.clientY-(ev.pointerType==='touch'?Math.min(80,innerHeight*.09):0));
 }
 function startRot(){const c=centroid();rot={x:c.x,y:c.y,yaw:tYaw,pitch:tPitch}}
 function centroid(){let x=0,y=0;for(const p of pointers.values()){x+=p.x;y+=p.y}return{x:x/pointers.size,y:y/pointers.size}}
@@ -531,7 +531,7 @@ function pmove(ev){
   if(!pointers.has(ev.pointerId))return;
   pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
   if(rot){const c=centroid();tYaw=clamp(rot.yaw+(c.x-rot.x)/innerWidth*2,-.7,.7);tPitch=clamp(rot.pitch+(c.y-rot.y)/innerHeight*1.4,-.4,.35);return}
-  move(ev.clientX,ev.clientY);
+  move(ev.clientX,ev.clientY-(ev.pointerType==='touch'?Math.min(80,innerHeight*.09):0));
 }
 function pup(ev){pointers.delete(ev.pointerId);if(rot){if(pointers.size===0)rot=null;return}up()}
 canvas.addEventListener('pointerdown',pdown);canvas.addEventListener('pointermove',pmove);

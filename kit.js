@@ -87,16 +87,17 @@ export function tray(el,tools,onPick){
 }
 
 /* ---------- pointer input (one finger = tool, two fingers = rotate) ---------- */
+export const touchLift=ev=>ev.pointerType==='touch'?Math.min(80,innerHeight*.09):0;
 export function pointerInput(canvas,{down,move,up,rotate}){
   const pts=new Map();let rot=null;
   const cen=()=>{let x=0,y=0;for(const p of pts.values()){x+=p.x;y+=p.y}return{x:x/pts.size,y:y/pts.size}};
   canvas.addEventListener('pointerdown',ev=>{ev.preventDefault();try{canvas.setPointerCapture(ev.pointerId)}catch(e){}audio();
     pts.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
     if(rotate&&(pts.size>=2||ev.button===2)){up&&up();rot={c:cen()};rotate.start&&rotate.start();return}
-    down&&down(ev.clientX,ev.clientY)});
+    down&&down(ev.clientX,ev.clientY-touchLift(ev))});
   canvas.addEventListener('pointermove',ev=>{if(!pts.has(ev.pointerId))return;pts.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
     if(rot){const c=cen();rotate.move((c.x-rot.c.x)/innerWidth,(c.y-rot.c.y)/innerHeight);return}
-    move&&move(ev.clientX,ev.clientY)});
+    move&&move(ev.clientX,ev.clientY-touchLift(ev))});
   const end=ev=>{if(!pts.has(ev.pointerId))return;pts.delete(ev.pointerId);if(rot){if(!pts.size)rot=null;return}up&&up()};
   addEventListener('pointerup',end);addEventListener('pointercancel',end);
   canvas.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
