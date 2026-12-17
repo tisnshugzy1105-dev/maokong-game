@@ -467,7 +467,7 @@ const TOOLS=[
 let tool='towel';
 {const tray=$('tray');tray.innerHTML=TOOLS.map(([id,name,svg],i)=>`<button class="tool" data-t="${id}"><i>${i+1}</i><svg viewBox="0 0 24 24">${svg}</svg>${name}</button>`).join('');
  tray.addEventListener('click',e=>{const b=e.target.closest('.tool');if(b){initAudio();setTool(b.dataset.t);click(.2,3000)}})}
-const TOOL_HINT={towel:'在鼻子上来回敷，热了毛孔会变软冒头',loop:'按住小黑点挤，压力圈变黄就松一松',scraper:'在鼻子上来回刮，没热敷就刮容易红',
+const TOOL_HINT={towel:'在鼻子上来回敷，热了毛孔会变软冒头',loop:'按住小黑点挤，皮肤发红就松一松，按住滑过去能连续挤',scraper:'在鼻子上来回刮，没热敷就刮容易红',
   suction:'按住不放慢慢吸，圈快满了就松手',tweezer:'夹住已经冒头的油脂，往外拉；太快会断',strip:'点一下鼻子贴上鼻贴',wipe:'来回擦掉挤出来的黑头和残留油脂',ice:'来回敷，退红、毛孔收小'};
 function setTool(t){tool=t;for(const b of document.querySelectorAll('.tool'))b.classList.toggle('on',b.dataset.t===t);
   if(t==='strip'&&strip)setHint(strip.phase==='dry'?'等鼻贴变干……':'从鼻贴左边开始，往右慢慢撕');else setHint(TOOL_HINT[t])}
@@ -742,7 +742,9 @@ function update(dt){
   for(const s of steam){s.t+=dt;s.s.position.z+=dt*.5;s.s.material.opacity=clamp(.5-s.t*.5,0,.5);s.s.scale.setScalar(.25+s.t*.4)}
   if(ovDirty)compose();
   // ring overlay
-  if(ringP!==null&&ringAt){const[x,y]=toScreen(ringAt);ringEl.style.transform=`translate(${x}px,${y}px)`;ringEl.style.opacity=1;
+  // no ring on screen: when pressing too hard the skin itself flushes red as a warning
+  if(ringP!==null&&ringAt&&ringP>.6&&Math.random()<.5)blob(redX,ringAt.x,ringAt.y,.2,'235,95,85',.05*(ringP-.6));
+  if(false){const[x,y]=toScreen(ringAt);
     const col=ringP<.22?'#B49A90':ringP<.7?'#4FB08F':ringP<.86?'#F0B43C':(time*12%2<1?'#E0604F':'#FF8A7A');
     ringArc.setAttribute('stroke',col);ringArc.setAttribute('stroke-dasharray',`${(ringP*201).toFixed(1)} 999`)}
   else ringEl.style.opacity=0;
