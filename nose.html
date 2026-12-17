@@ -298,7 +298,7 @@ function updatePlug(p,force){
   if(p.st||p.e<.03){if(p.mesh){world.remove(p.mesh,p.tipM);p.mesh.geometry.dispose();p.mesh=null}return}
   if(!force&&Math.abs(p.e-p.builtE)<.004&&p.press<.01)return;
   if(!p.mesh){p.mesh=new THREE.Mesh(new THREE.BufferGeometry(),plugMat);p.tipM=new THREE.Mesh(tipGeo,p.dark?tipMat:new THREE.MeshStandardMaterial({color:p.body,roughness:.3}));world.add(p.mesh,p.tipM)}
-  const wob=time*5+p.ph;
+  const wob=time*1.6+p.ph;
   p.mesh.geometry.dispose();p.mesh.geometry=plugGeo(p,p.e,wob);p.builtE=p.e;
   p.tipM.scale.setScalar(p.r*1.02);p.tipM.position.copy(plugCurve(p,p.e+.02,wob).getPoint(1));
 }
@@ -340,13 +340,19 @@ function floatText(v,text,bad){if(floatsNow>4)return;floatsNow++;const[x,y]=toSc
 /* ---------- game actions ---------- */
 function popPore(p,how){
   if(p.st)return;p.st=1;
-  const len=Math.max(p.L,.03),wob=time*5+p.ph;
+  const len=Math.max(p.L,.03),wob=time*1.6+p.ph;
   if(flies.length<40){
     const grp=new THREE.Group();const m=plugMat.clone();m.transparent=true;
     const body=new THREE.Mesh(plugGeo(p,len,wob),m);grp.add(body);
     const c=p.P.clone();grp.position.copy(c);body.position.sub(c);world.add(grp);
-    const v=how==='tweezer'?p.n.clone().multiplyScalar(1.2).add(new THREE.Vector3(.6,1.2,1.4)):p.n.clone().multiplyScalar(1.6+Math.random()).add(new THREE.Vector3((Math.random()-.5)*1.2,1.2,.6));
-    flies.push({mesh:grp,mat:m,v,av:new THREE.Vector3((Math.random()-.5)*6,(Math.random()-.5)*6,(Math.random()-.5)*6),t:0});
+    if(how==='strip'){const v=p.n.clone().multiplyScalar(1.6+Math.random()).add(new THREE.Vector3((Math.random()-.5)*1.2,1.2,.6));
+      flies.push({mesh:grp,mat:m,v,av:new THREE.Vector3((Math.random()-.5)*6,(Math.random()-.5)*6,(Math.random()-.5)*6),t:0});}
+    else{ // the plug is out: it sways a moment, then slowly flops over and lies on the skin until wiped
+      const d=DOWN.clone().addScaledVector(p.n,-DOWN.dot(p.n)).addScaledVector(p.tan,.4*(Math.random()-.5));if(d.lengthSq()<1e-4)d.copy(p.tan);d.normalize();
+      const ax=new THREE.Vector3().crossVectors(p.n,d).normalize();
+      grp.position.addScaledVector(p.n,p.r*.6);
+      flies.push({mesh:grp,mat:m,lie:true,ax,angT:1.25+Math.random()*.2,t:0,base:p.P.clone(),delay:.45+Math.min(.5,len*.6)});
+      const lying=flies.filter(f=>f.lie&&!f.wiped);if(lying.length>80)lying[0].wiped=true;}
   }
   updatePlug(p);
   p.hole=1;p.dirty=true;
@@ -354,7 +360,7 @@ function popPore(p,how){
   popped++;const mm=p.L*MM;if(mm>longest)longest=mm;
   if(comboT>0)combo++;else combo=1;comboT=1.2;
   if(p.L>.3||combo%10===0){let txt=mm.toFixed(1)+' mm';if(p.L>.6)txt='好长！'+txt;if(combo>=10)txt+=` 连清×${combo}`;floatText(p.P,txt)}
-  sPop(p.L>.3);if(p.L>.3)buzz(18);
+  if(how==='strip')sPop(p.L>.3);else{tone('sine',p.L>.3?230:320,p.L>.3?150:220,.16,.16);click(.08)}if(p.L>.3)buzz(10);
   updHud();
 }
 let ouchT=0,shakeT=0;
@@ -430,7 +436,7 @@ let tool='towel';
 {const tray=$('tray');tray.innerHTML=TOOLS.map(([id,name,svg],i)=>`<button class="tool" data-t="${id}"><i>${i+1}</i><svg viewBox="0 0 24 24">${svg}</svg>${name}</button>`).join('');
  tray.addEventListener('click',e=>{const b=e.target.closest('.tool');if(b){initAudio();setTool(b.dataset.t);click(.2,3000)}})}
 const TOOL_HINT={towel:'在鼻子上来回敷，热了毛孔会变软冒头',loop:'按住小黑点挤，压力圈变黄就松一松',scraper:'在鼻子上来回刮，没热敷就刮容易红',
-  suction:'按住不放慢慢吸，圈快满了就松手',tweezer:'夹住已经冒头的油脂，往外拉；太快会断',strip:'点一下鼻子贴上鼻贴',wipe:'来回擦掉残留的油脂',ice:'来回敷，退红、毛孔收小'};
+  suction:'按住不放慢慢吸，圈快满了就松手',tweezer:'夹住已经冒头的油脂，往外拉；太快会断',strip:'点一下鼻子贴上鼻贴',wipe:'来回擦掉挤出来的黑头和残留油脂',ice:'来回敷，退红、毛孔收小'};
 function setTool(t){tool=t;for(const b of document.querySelectorAll('.tool'))b.classList.toggle('on',b.dataset.t===t);
   if(t==='strip'&&strip)setHint(strip.phase==='dry'?'等鼻贴变干……':'从鼻贴左边开始，往右慢慢撕');else setHint(TOOL_HINT[t])}
 
@@ -606,14 +612,14 @@ function update(dt){
     if(a.t==='loop'){const p=a.p;
       pressure+=a.hold?.75*dt:-1.0*dt;
       if(pressure>=1){p.cd=.7;ouch(p.P.x,p.P.y,'压到红色会泛红，松手缓一缓再挤');pressure=0;act=null}
-      else{rate=pressure<.22?0:.3*(1+p.soft)*Math.min(1,(pressure-.22)/.35);p.e+=rate*dt;p.dirty=true;
+      else{rate=pressure<.22?0:.12*(1+p.soft)*Math.min(1,(pressure-.22)/.35)*(.6+.4*Math.sin(time*3+p.ph)**2);p.e+=rate*dt;p.dirty=true;
         if(p.e>=p.L){popPore(p,'loop');act=null;pressure=0}else if(!a.hold&&pressure<=0){pressure=0;act=null}}
       if(act){p.press=pressure;ringP=pressure;ringAt=p.P;showTool('loop',p.P,pressure)}else showTool(null);
     }else if(a.t==='suction'){
       pressure+=a.hold?.4*dt:-1.5*dt;const lp=a.lp,s=clamp(pressure,0,1);
       forVerts(lp.x,lp.y,.3,(k,d)=>addD(k,s*.13*sq(1-sq(d/.3))));
       for(const p of pores){if(p.st||underStrip(p))continue;const d=Math.hypot(p.P.x-lp.x,p.P.y-lp.y);if(d>.25)continue;
-        p.e+=dt*s*.16*(.5+p.soft)*(p.L<.2?1.6:.55)*(1-d/.3);p.dirty=true;if(p.e>=p.L)popPore(p,'suction')}
+        p.e+=dt*s*.09*(.5+p.soft)*(p.L<.2?1.6:.55)*(1-d/.3);p.dirty=true;if(p.e>=p.L)popPore(p,'suction')}
       blob(redX,lp.x,lp.y,.28,'240,130,120',.02*s);
       if(pressure>=1){ouch(lp.x,lp.y,'吸太久啦，松手让皮肤歇一歇',1.1);pressure=0;act.hold=false}
       if(!a.hold&&pressure<=0)act=null;
@@ -641,6 +647,7 @@ function update(dt){
         showTool('scraper',lp,.3);
       }else if(a.t==='wipe'){
         for(const s of smears){if(Math.hypot(s.x-lp.x,s.y-lp.y)<.3)s.v-=dt*2.5+mv*4}
+        for(const f of flies)if(f.lie&&!f.wiped&&Math.hypot(f.base.x-lp.x,f.base.y-lp.y)<.3)f.wiped=true;
         blob(smearX,lp.x,lp.y,.32,'0,0,0',.12+mv,'destination-out');
         showTool('wipe',lp,0);
       }else if(a.t==='ice'){
@@ -672,8 +679,12 @@ function update(dt){
   // smears fade from the list once wiped
   if(smears.length>200)smears=smears.filter(s=>s.v>0);
   // flying pieces
-  for(const f of flies){f.t+=dt;f.v.y-=5.5*dt;f.mesh.position.addScaledVector(f.v,dt);f.mesh.rotation.x+=f.av.x*dt;f.mesh.rotation.y+=f.av.y*dt;f.mesh.rotation.z+=f.av.z*dt;f.mat.opacity=clamp(1.4-f.t,0,1)}
-  flies=flies.filter(f=>{if(f.t>1.5){world.remove(f.mesh);f.mesh.children[0].geometry.dispose();return false}return true});
+  for(const f of flies){if(f.lie){f.t+=dt;const x=clamp((f.t-f.delay)/.9,0,1),e=x<1?1-Math.pow(1-x,3):1;
+      const sway=f.t<f.delay?.06*Math.sin(f.t*9)*(f.t/f.delay):x<1?0:.05*Math.exp(-(f.t-f.delay-.9)*5)*Math.sin((f.t-f.delay-.9)*18);
+      f.mesh.quaternion.setFromAxisAngle(f.ax,f.angT*e+sway);
+      if(f.wiped){f.mat.opacity=Math.max(0,f.mat.opacity-dt*2.5)}continue}
+    f.t+=dt;f.v.y-=5.5*dt;f.mesh.position.addScaledVector(f.v,dt);f.mesh.rotation.x+=f.av.x*dt;f.mesh.rotation.y+=f.av.y*dt;f.mesh.rotation.z+=f.av.z*dt;f.mat.opacity=clamp(1.4-f.t,0,1)}
+  flies=flies.filter(f=>{if(f.lie?(f.wiped&&f.mat.opacity<=0):f.t>1.5){world.remove(f.mesh);f.mesh.children[0].geometry.dispose();return false}return true});
   for(const s of steam){s.t+=dt;s.s.position.z+=dt*.5;s.s.material.opacity=clamp(.5-s.t*.5,0,.5);s.s.scale.setScalar(.25+s.t*.4)}
   if(ovDirty)compose();
   // ring overlay
