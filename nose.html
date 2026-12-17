@@ -496,6 +496,7 @@ function move(cx,cy){
   }
   if(act.t==='strip'){const lp=hitAt(cx,cy);if(lp)peelTo(lp.x);return}
   const lp=hitAt(cx,cy);if(!lp)return;
+  if(!act.lp){act.lp=lp;return}
   act.moved+=Math.hypot(lp.x-act.lp.x,lp.y-act.lp.y);
   act.lp=lp;
 }
