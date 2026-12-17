@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>毛孔清清 · 解压合集</title>
-<meta name="claude:search" content="一款原创的 3D 解压小游戏：立体鼻头上布满油脂粒和黑头，用热毛巾、挤痘环、刮板、吸头、镊子、鼻贴、湿巾和冰棉片八件工具把它们清理干净，皮肤会凹陷、鼓起、泛红。双指拖动转动鼻子。暖肤色写实质感，带合成音效和关卡星级。">
+<meta name="claude:search" content="一款原创的 3D 解压小游戏：立体鼻头上布满油脂粒和黑头，用热毛巾、粉刺针、刮板、吸头、镊子、鼻贴、湿巾和冰棉片八件工具把它们清理干净，皮肤会凹陷、鼓起、泛红。双指拖动转动鼻子。暖肤色写实质感，带合成音效和关卡星级。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="three.module.min.js">
@@ -47,7 +47,7 @@ setTimeout(function(){if(!window.__mkReady)__showErr('3D 文件 40 秒还没下�
     <h2>毛孔清清</h2>
     <ol>
       <li>热毛巾来回敷，毛孔变软更好清</li>
-      <li>挤痘环按住挤、刮板来回刮、吸头按住吸</li>
+      <li>粉刺针按住挤、刮板来回刮、吸头按住吸</li>
       <li>鼻贴：点一下贴上，等它变干，再从左往右慢慢撕</li>
       <li>镊子夹住冒头的油脂，往外拉（太快会断）</li>
       <li>湿巾擦掉残留，冰棉片让毛孔收小、退红</li>
@@ -384,7 +384,27 @@ const toolMeshes={};
 function mkTool(name,build){const g=new THREE.Group();build(g);g.visible=false;g.traverse(o=>{if(o.isMesh)o.castShadow=true});world.add(g);toolMeshes[name]=g}
 function handle(g,from,dir,len,r){const h=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.15,len,14),metal);h.position.copy(from).addScaledVector(dir,len/2);h.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);g.add(h)}
 const HDIR=new THREE.Vector3(.55,-.35,.75).normalize();
-mkTool('loop',g=>{g.add(new THREE.Mesh(new THREE.TorusGeometry(.12,.012,12,40),metal));handle(g,new THREE.Vector3(.12,0,0),HDIR,1.6,.022)});
+const steel=new THREE.MeshPhysicalMaterial({color:'#eef1f4',metalness:1,roughness:.12,clearcoat:.4,clearcoatRoughness:.08,envMapIntensity:1.6});
+const knurlTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#808080';x.fillRect(0,0,128,128);x.strokeStyle='#202020';x.lineWidth=3;
+  for(let i=-128;i<256;i+=12){x.beginPath();x.moveTo(i,0);x.lineTo(i+128,128);x.stroke();x.beginPath();x.moveTo(i,128);x.lineTo(i+128,0);x.stroke()}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,6);return t})();
+const knurl=new THREE.MeshPhysicalMaterial({color:'#d9dee3',metalness:1,roughness:.32,bumpMap:knurlTex,bumpScale:3,envMapIntensity:1.3});
+mkTool('loop',g=>{const HDIR=new THREE.Vector3(.72,-.55,.42).normalize();
+  // wire loop lying on the skin
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.12,.0095,14,56),steel);ring.scale.set(1.12,1,1);ring.position.z=.008;g.add(ring);
+  // neck: the wire rises from the loop and bends into the rod
+  const start=new THREE.Vector3(.134,0,.008),rodStart=new THREE.Vector3(.134,0,.008).addScaledVector(HDIR,.32).add(new THREE.Vector3(0,0,.03));
+  const neck=new THREE.CatmullRomCurve3([start,new THREE.Vector3(.19,-.02,.02),new THREE.Vector3(.25,-.06,.08),rodStart]);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(neck,24,.0085,10,false),steel));
+  // tapered rod with a knurled grip and a fine lancet at the far end
+  const L=2.1,prof=[[0,0],[.009,.001],[.013,.08],[.02,.32],[.028,.55],[.028,1.45],[.02,1.7],[.012,1.95],[.004,2.06],[0,L]].map(([r,y])=>new THREE.Vector2(r,y));
+  const rod=new THREE.Mesh(new THREE.LatheGeometry(prof,28),steel);
+  const grip=new THREE.Mesh(new THREE.CylinderGeometry(.032,.032,.86,28,1,true),knurl);grip.position.y=1.0;
+  const cap=[.57,1.43].map(y=>{const m=new THREE.Mesh(new THREE.TorusGeometry(.029,.004,8,28),steel);m.rotation.x=Math.PI/2;m.position.y=y;return m});
+  const rg=new THREE.Group();rg.add(rod,grip,...cap);rg.position.copy(rodStart);rg.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),HDIR);g.add(rg);
+  // soft contact shadow on the skin
+  const sh=new THREE.Mesh(new THREE.CircleGeometry(.16,32),new THREE.MeshBasicMaterial({color:'#5a3326',transparent:true,opacity:.18,depthWrite:false}));sh.position.z=.003;sh.scale.set(1.15,1,1);g.add(sh);
+});
 mkTool('towel',g=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.75,.5,.14,6,4,1),new THREE.MeshStandardMaterial({color:'#fbf7f2',roughness:1}));m.position.z=.09;g.add(m);
   const m2=new THREE.Mesh(new THREE.BoxGeometry(.75,.08,.16),new THREE.MeshStandardMaterial({color:'#e9b6a8',roughness:1}));m2.position.set(0,.12,.09);g.add(m2)});
 mkTool('scraper',g=>{const p=new THREE.Mesh(new THREE.BoxGeometry(.36,.04,.22),metal);p.position.set(0,0,.1);p.rotation.x=-.5;g.add(p);handle(g,new THREE.Vector3(0,.05,.2),new THREE.Vector3(.2,.25,.95).normalize(),1.4,.025)});
@@ -398,7 +418,7 @@ mkTool('ice',g=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,.08,32)
 
 const TOOLS=[
   ['towel','热毛巾','<path d="M5 7h14v10H5z"/><path d="M5 11h14"/><path d="M9 3c-1 1 1 2 0 3M13 3c-1 1 1 2 0 3"/>'],
-  ['loop','挤痘环','<circle cx="8" cy="8" r="4"/><path d="M11 11l9 9"/>'],
+  ['loop','粉刺针','<ellipse cx="7" cy="7" rx="3.2" ry="2.8"/><path d="M10 9l11 11"/><path d="M13 12.5l2-1.5M15 14.5l2-1.5M17 16.5l2-1.5"/>'],
   ['scraper','刮板','<path d="M4 9l8-5 3 4-8 5z"/><path d="M13 7l7 13"/>'],
   ['suction','吸头','<path d="M7 20h10l-1-7H8z"/><path d="M10 13V7a2 2 0 0 1 4 0v6"/><path d="M12 5V3"/>'],
   ['tweezer','镊子','<path d="M9 3l2 18M15 3l-2 18"/><path d="M9 3h6"/>'],
