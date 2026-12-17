@@ -25,7 +25,7 @@ const G=[
   ['ear.html','挖耳屎','耳勺伸进去，一块块挖出来','#F3D2C6','<path d="M15 4c-5 0-8 3-8 8 0 3 2 4 2 6s1 3 3 3"/><path d="M15 8c-2 0-4 2-4 4"/>'],
   ['scalp.html','揭头皮','把干掉的皮屑一片片揭下来','#EAD7C8','<path d="M4 15c2-7 14-7 16 0"/><path d="M9 12l2-2 2 2"/>'],
 ];
-const ready=new Set(['nose.html']);
+const ready=new Set(G.map(g=>g[0]||g.file));
 document.getElementById('games').innerHTML=G.map(([href,name,desc,bg,svg])=>{
   const on=ready.has(href);
   return `<${on?'a':'div'} class="game" ${on?`href="${href}"`:'aria-disabled="true" style="opacity:.6"'}>${on?'':'<em class="soon">制作中</em>'}<div class="art" style="background:${bg}"><svg viewBox="0 0 24 24">${svg}</svg></div><b>${name}</b><span>${desc}</span></${on?'a':'div'}>`}).join('');

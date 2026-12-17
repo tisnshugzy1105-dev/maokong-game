@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>切肥皂 · 解压合集</title>
+<meta name="claude:search" content="原创 3D 解压小游戏：砧板上一块彩色分层的肥皂，用刀从右边往下划，切下来的薄片会卷起来倒在板上，咔嚓作响，切完换一块。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="err" hidden style="position:fixed;left:8px;right:8px;top:8px;z-index:20;background:#fff;color:#b3261e;padding:10px 12px;border-radius:12px;font-size:13px;white-space:pre-wrap;box-shadow:0 6px 20px rgba(0,0,0,.2)"></div>
+<script>
+function __showErr(m){var e=document.getElementById('err');if(!e)return;e.hidden=false;e.textContent='出错了，请截图发给我：\n'+m+'\n'+navigator.userAgent}
+window.addEventListener('error',function(e){__showErr((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno)});
+window.addEventListener('unhandledrejection',function(e){var r=e.reason;__showErr(String(r&&(r.stack||r.message)||r))});
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#goBtn');if(b&&!window.__mkStarted)__showErr('3D 模块没有启动')},true);
+</script>
+<canvas id="gl"></canvas>
+<div id="loading">加载中……</div>
+<header class="hud">
+  <a class="icon-btn" href="./" aria-label="返回合集"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div class="brand"><small>解压合集</small><h1>切肥皂</h1></div>
+  <button class="icon-btn" id="resetBtn" aria-label="重新开始"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v4h4"/></svg></button>
+  <button class="icon-btn" id="soundBtn" aria-label="声音开关"></button>
+</header>
+<div class="bottom">
+  <div class="status">
+    <div class="stat"><b id="aN">0</b>片</div>
+    <div class="hint" id="hint">从肥皂右边，往下划一刀</div>
+    <div class="stat"><b id="bN">0</b>%剩</div>
+  </div>
+  <div class="tray" id="tray"></div>
+</div>
+<svg id="ring" viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" stroke="rgba(255,255,255,.7)"/><circle id="ringArc" cx="38" cy="38" r="32" stroke="#4FB08F" stroke-linecap="round" transform="rotate(-90 38 38)" stroke-dasharray="0 999"/></svg>
+<script>setTimeout(()=>{const l=document.getElementById('loading');if(l&&!window.__mkStarted)l.textContent='3D 没能加载出来，请刷新一下页面试试'},12000);</script>
+<script type="module" src="soap.js"></script>
+</body>
+</html>

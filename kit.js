@@ -135,6 +135,8 @@ export function makeSkin(o){
     pts.forEach(([x,y],i)=>{const[cx,cy]=toC(x,y);i?X.lineTo(cx,cy):X.moveTo(cx,cy)});X.stroke();dirty=true}
   function compose(){outX.globalCompositeOperation='source-over';outX.fillStyle='#fff';outX.fillRect(0,0,OV,OV);
     for(const k in L){outX.globalCompositeOperation=L[k].mode;outX.drawImage(L[k].cv,0,0)}outX.globalCompositeOperation='source-over';tex.needsUpdate=true;dirty=false}
+  function erase(name,pts,width){const X=L[name].x;X.globalCompositeOperation='destination-out';stroke(name,pts,width,'rgba(0,0,0,1)');X.globalCompositeOperation='source-over'}
+  function clear(name){L[name].x.clearRect(0,0,OV,OV);dirty=true}
   function clearLayers(){for(const k in L)L[k].x.clearRect(0,0,OV,OV);dirty=true}
   const mat=new THREE.MeshPhysicalMaterial(Object.assign({vertexColors:true,map:tex,roughness:.5,clearcoat:.2,clearcoatRoughness:.4,sheen:.5,sheenColor:new THREE.Color('#ffc4b0'),sheenRoughness:.6,envMapIntensity:.55},o.mat||{}));
   const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;
@@ -158,7 +160,7 @@ export function makeSkin(o){
     for(const k of curT){disp[k]=0;mark[k]=0}
     prevT=curT;curT=[];pos.needsUpdate=true;geo.attributes.normal.needsUpdate=true}
   function normalAt(x,y){const e=.004,hx=(o.height(x+e,y)-o.height(x-e,y))/(2*e),hy=(o.height(x,y+e)-o.height(x,y-e))/(2*e);return new THREE.Vector3(-hx,-hy,1).normalize()}
-  return{mesh,mat,geo,blob,stroke,clearLayers,push,flush,normalAt,height:o.height,forVerts};
+  return{mesh,mat,geo,blob,stroke,erase,clear,clearLayers,push,flush,normalAt,height:o.height,forVerts};
 }
 export function bumpTex(seed=5,rep=9,dots=700){
   return canvasTex(512,512,(c,s)=>{c.fillStyle='#808080';c.fillRect(0,0,s,s);const R=rngOf(seed);
