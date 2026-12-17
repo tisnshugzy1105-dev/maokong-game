@@ -23,7 +23,7 @@
 html{box-sizing:border-box;height:100%}
 *,*::before,*::after{box-sizing:inherit}
 body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--f-ui);
-  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none;overscroll-behavior:none}
 button{font:inherit;color:inherit}
 [hidden]{display:none!important}
 .app{height:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;
@@ -163,7 +163,7 @@ const STRIP={x0:-180,x1:180,y0:-42,y1:120};
 let level=0,pores=[],flies=[],floats=[],sparks=[],strip=null;
 let active=null,holding=false,pressure=0,shake=0,peeling=false,peelSpeed=0,lastPeel=null;
 let popped=0,redCount=0,longest=0,stripCount=0,combo=0,comboT=0,tutorial=false,done=false,shine=-1;
-let time=0;
+let time=0,taps=[];
 
 function buildLevel(i){
   level=i;const c=cfg(i);const R=rngOf(9001+i*7919);
@@ -347,19 +347,19 @@ let toastT=0;
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),2000)}
 
 /* ---------- input ---------- */
-cv.addEventListener('pointerdown',ev=>{
+function down(cx,cy){
   initAudio();if(done)return;
-  cv.setPointerCapture(ev.pointerId);
-  const r=cv.getBoundingClientRect();const[x,y]=toLocal(ev.clientX-r.left,ev.clientY-r.top);
+  const r=cv.getBoundingClientRect();const[x,y]=toLocal(cx-r.left,cy-r.top);
   if(strip&&strip.on&&x>STRIP.x0-20&&x<STRIP.x1+20&&y>STRIP.y0-20&&y<STRIP.y1+20){
     peeling=true;lastPeel={x,t:performance.now()};return}
-  let best=null,bd=30;
+  let best=null,bd=Math.max(42,30/S);
   for(const p of pores){if(p.st||p.cd>0||p.under)continue;const d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=p}}
-  if(best){if(best!==active)pressure=Math.min(pressure,.15);active=best;holding=true}
-});
-cv.addEventListener('pointermove',ev=>{
+  if(best){if(best!==active)pressure=Math.min(pressure,.15);active=best;holding=true;pressure+=.3;taps.push({x:best.x,y:best.y,t:0})}
+  else{taps.push({x,y,t:0,miss:1});if(inNose(x,y))setHint('按住小黑点不放，或者连续点它')}
+}
+function move(cx){
   if(!peeling||!strip||!strip.on)return;
-  const r=cv.getBoundingClientRect();const[x]=toLocal(ev.clientX-r.left,ev.clientY-r.top);
+  const r=cv.getBoundingClientRect();const[x]=toLocal(cx-r.left,0);
   const now=performance.now();const dt=Math.max(8,now-lastPeel.t)/1000;
   if(x>strip.peelX){
     const sp=(x-strip.peelX)/dt;peelSpeed=lerp(peelSpeed,sp,.35);
@@ -373,9 +373,23 @@ cv.addEventListener('pointermove',ev=>{
       toast(`鼻贴粘走了 ${stripCount} 颗`);setHint(pores.some(p=>!p.st)?'剩下的按住挤出来':'');}
   }
   lastPeel={x,t:now};
-});
+}
 const up=()=>{holding=false;if(peeling){peeling=false;setLoop(peelGain,0)}};
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+if(window.PointerEvent){
+  cv.addEventListener('pointerdown',ev=>{ev.preventDefault();try{cv.setPointerCapture(ev.pointerId)}catch(e){}down(ev.clientX,ev.clientY)});
+  cv.addEventListener('pointermove',ev=>move(ev.clientX));
+  addEventListener('pointerup',up);addEventListener('pointercancel',up);
+  // iOS: stop the browser from turning a long press into a gesture
+  cv.addEventListener('touchstart',ev=>ev.preventDefault(),{passive:false});
+  cv.addEventListener('touchmove',ev=>ev.preventDefault(),{passive:false});
+}else{
+  cv.addEventListener('touchstart',ev=>{ev.preventDefault();const t=ev.changedTouches[0];down(t.clientX,t.clientY)},{passive:false});
+  cv.addEventListener('touchmove',ev=>{ev.preventDefault();move(ev.changedTouches[0].clientX)},{passive:false});
+  cv.addEventListener('touchend',up);cv.addEventListener('touchcancel',up);
+  cv.addEventListener('mousedown',ev=>down(ev.clientX,ev.clientY));
+  cv.addEventListener('mousemove',ev=>{if(ev.buttons)move(ev.clientX)});addEventListener('mouseup',up);
+}
+cv.addEventListener('contextmenu',ev=>ev.preventDefault());
 
 /* ---------- loop ---------- */
 let last=performance.now();
@@ -388,7 +402,7 @@ function update(dt){
   for(const p of pores){if(p.cd>0)p.cd-=dt;if(p.red>.3)p.red-=dt*.04;if(p.st)p.dt+=dt}
   let rate=0;
   if(active&&!done){
-    pressure+=holding?.72*dt:-1.6*dt;
+    pressure+=holding?.72*dt:-1.0*dt;
     if(pressure>=1){ouch(active)}
     else{
       rate=pressure<.22?0:52*Math.min(1,(pressure-.22)/.35);
@@ -402,6 +416,7 @@ function update(dt){
   flies=flies.filter(f=>f.t<1.4);
   for(const s of sparks){s.t+=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vx*=.9;s.vy*=.9}
   sparks=sparks.filter(s=>s.t<.5);
+  for(const q of taps)q.t+=dt;taps=taps.filter(q=>q.t<.45);
   for(const f of floats)f.t+=dt;floats=floats.filter(f=>f.t<1.1);
   if(shine>=0)shine+=dt;
 }
@@ -448,6 +463,7 @@ function render(){
     // re-draw plug above tool ring for readability
     if(p.e>0)drawPlug(c,p,plugPts(p,p.e,time),p.e);
   }
+  for(const q of taps){const k=q.t/.45;c.strokeStyle=q.miss?`rgba(140,90,80,${.5*(1-k)})`:`rgba(79,176,143,${1-k})`;c.lineWidth=3;c.beginPath();c.arc(q.x,q.y,12+k*26,0,7);c.stroke()}
   // strip
   if(strip&&strip.on)drawStrip(c);
   // flying plugs
