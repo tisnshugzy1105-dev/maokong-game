@@ -7,6 +7,8 @@
 <meta name="claude:search" content="一款原创的 3D 解压小游戏：立体鼻头上布满油脂粒和黑头，用热毛巾、挤痘环、刮板、吸头、镊子、鼻贴、湿巾和冰棉片八件工具把它们清理干净，皮肤会凹陷、鼓起、泛红。双指拖动转动鼻子。暖肤色写实质感，带合成音效和关卡星级。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="three.module.min.js">
+<link rel="modulepreload" href="RoomEnvironment.js">
 </head>
 <body>
 <div id="err" hidden style="position:fixed;left:8px;right:8px;top:8px;z-index:20;background:#fff;color:#b3261e;padding:10px 12px;border-radius:12px;font-size:13px;white-space:pre-wrap;box-shadow:0 6px 20px rgba(0,0,0,.2)"></div>
@@ -14,7 +16,8 @@
 function __showErr(m){var e=document.getElementById('err');if(!e)return;e.hidden=false;e.textContent='出错了，请截图发给我：\n'+m+'\n'+navigator.userAgent}
 window.addEventListener('error',function(e){__showErr((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno)});
 window.addEventListener('unhandledrejection',function(e){var r=e.reason;__showErr(String(r&&(r.stack||r.message)||r))});
-document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#goBtn');if(b&&!window.__mkStarted)__showErr('3D 模块没有启动')},true);
+setTimeout(function(){if(!window.__mkReady){var b=document.getElementById('goBtn');if(b)b.textContent='网络有点慢，还在加载…'}},8000);
+setTimeout(function(){if(!window.__mkReady)__showErr('3D 文件 40 秒还没下载完，请换个网络或刷新')},40000);
 </script>
 <canvas id="gl"></canvas>
 <div id="loading">正在加载 3D 鼻子……</div>
@@ -51,7 +54,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
     </ol>
     <p>压太狠会泛红扣星。双指拖动或点右上角箭头换角度。</p>
     <div class="levels" id="levels"></div>
-    <div class="btns"><button class="btn" id="goBtn">开始</button></div>
+    <div class="btns"><button class="btn" id="goBtn" disabled style="opacity:.55">加载中…</button></div>
   </div>
 </div>
 
@@ -76,7 +79,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 <script>
 setTimeout(()=>{const l=document.getElementById('loading');if(l&&!window.__mkStarted)l.textContent='3D 没能加载出来，请刷新一下页面试试'},12000);
 </script>
-<script type="module">
+<script type="module" onerror="__showErr('3D 文件下载失败，请刷新')">
 import * as THREE from './three.module.min.js';
 import {RoomEnvironment} from './RoomEnvironment.js';
 {
@@ -668,6 +671,7 @@ function renderLevels(){
     b.onclick=()=>{$('menuBox').hidden=true;initAudio();buildLevel(i)};box.appendChild(b)}
   $('goBtn').textContent=save.unlocked>1?`继续 第 ${save.unlocked} 关`:'开始';
 }
+{const g=$('goBtn');g.disabled=false;g.style.opacity='';if(g.textContent.includes('加载'))g.textContent='开始';window.__mkReady=1;}
 $('goBtn').onclick=()=>{$('menuBox').hidden=true;initAudio();buildLevel(save.unlocked-1)};
 $('menuBtn').onclick=()=>{renderLevels();$('menuBox').hidden=false};
 $('menuBox').addEventListener('click',e=>{if(e.target.id==='menuBox')$('menuBox').hidden=true});
